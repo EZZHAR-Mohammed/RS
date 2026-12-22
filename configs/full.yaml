@@ -1,0 +1,8 @@
+d: 32
+batch: 192
+epochs: 2
+negatives: 31
+train_limit: 0
+val_limit: 0
+stream: true
+checkpoint_interval: 500

@@ -1,0 +1,6 @@
+seeds: [42, 73, 101]
+bootstrap: 1000
+horizon: 20
+gap_seconds: 2
+users: 32
+catalogue: 128

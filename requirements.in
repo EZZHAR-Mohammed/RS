@@ -1,0 +1,16 @@
+torch>=2.6,<2.11
+numpy>=1.26,<2.4
+duckdb>=1.4,<1.6
+pyyaml
+psutil
+fastapi
+uvicorn
+sqlalchemy>=2.0,<2.1
+alembic
+psycopg[binary]
+python-dotenv
+httpx
+pytest
+ruff
+imageio-ffmpeg
+pillow

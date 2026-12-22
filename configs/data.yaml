@@ -1,0 +1,7 @@
+gap: 1800
+horizon: 20
+short: 20
+long: 100
+duration_ms: [10000, 30000]
+min_bucket_n: 100
+split: [0.8, 0.9]

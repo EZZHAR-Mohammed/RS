@@ -1,0 +1,128 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[margin=18mm,columnsep=7mm]{geometry}
+\usepackage{amsmath,booktabs,url}
+\input{measurements}
+\setlength{\parindent}{1em}
+\setlength{\emergencystretch}{2em}
+\raggedbottom
+\pagestyle{myheadings}
+\markboth{RecLab AI \quad Incomplete pilot draft}{RecLab AI \quad Incomplete pilot draft}
+\title{\textbf{AHSA-CQL}\\Adaptive Hierarchical Saturation Modeling for Sequential Video Recommendation with Offline Reinforcement Learning}
+\author{RecLab AI \quad Research draft for team review}
+\date{22 December 2026 \quad $\cdot$ \quad Validation pilot only}
+\begin{document}
+\maketitle
+\begin{abstract}
+Repeated recommendations can reflect persistent interest or diminishing returns. We study whether a learned, category-specific decay of past exposure helps distinguish these patterns. Our proposed method shares temporal parameters along a category hierarchy and uses exposure in a discrete conservative value function. In a CPU pilot on a chronological KuaiRec validation sample, the hierarchical model had a slightly lower watch prediction error than the baseline. We found no clear improvement in next-item ranking. Full training and independent evaluation remain pending. The pilot cannot establish a causal effect of repetition or an improvement in long-term engagement.
+\end{abstract}
+\noindent\textbf{Keywords}\quad offline learning, recommendation, exposure, partial pooling.
+
+\section{Research questions}
+We ask whether hierarchy adds predictive value over a flat counter, whether learned recovery times improve predictions at different delays, and whether sharing parameters helps on rare categories. A separate policy question concerns the trade-off between relevance and diversity over twenty decisions. We also seek to quantify sensitivity to cold starts, history length, and simulator assumptions.
+
+\section{Related work}
+Conservative Q-learning (CQL) regularizes values learned from logged actions \cite{cql}. CIRS studies overexposure and interactive recommendation on KuaiRec \cite{cirs,kuairec}. FRec connects historical and target interests to model fatigue \cite{frec}. FAN uses category-sensitive negative feedback in click prediction \cite{fan}. Individual click labels are unavailable in our logs. Category utility models already describe personalized saturation \cite{utility}, and recovering bandits associate rewards with elapsed time since previous plays \cite{recover}. ROLeR addresses uncertainty in offline reward estimation \cite{roler}.
+
+Yan adapts the temporal discount on future rewards \cite{yan}. We fix that discount and vary the decay of exposure. Di studies a DQN policy with immediate and delayed objectives in a KuaiRec simulator \cite{di}. Our internal DQN control does not replicate that environment. KuaiRecV2 studies continual, diversified and multitask learning on a distinct benchmark \cite{v2}. These comparisons are qualitative. The proposed contribution to examine is the combination of profile-conditioned hierarchical sharing and discrete CQL. Its originality and empirical utility remain open.
+
+\section{Data and design}
+We use KuaiRec 2.0. From 12,530,806 Big events we removed 965,819 duplicate records under the audit key and 4,373 remaining ambiguous same-user timestamps. Global time boundaries yield 9,248,492 training, 1,156,061 validation and 1,156,061 reserved events. Sessions start at a partition boundary or after 1,800 seconds of inactivity. We retain prior events within a session across twenty-step task boundaries. Category vocabulary, popularity and watch scaling are derived from training. Static metadata availability at exposure time remains uncertain.
+
+\begin{figure}[ht]
+\centering\small
+\fbox{\parbox{.92\linewidth}{\centering
+Frozen multilingual text, taxonomy, duration\\
+$\downarrow$ item projection\\
+Short GRU and time-weighted long history\\
+$\downarrow$ gated state $z_t$ and candidate $e_a$\\
+Hierarchical exposure $\rightarrow$ watch prediction\\
+$\downarrow$ frozen features and shaped reward\\
+Candidate-conditioned CQL and target network}}
+\caption{Implemented E7 computation, shown schematically. The separate evaluation model never supplies training rewards.}
+\end{figure}
+
+\section{Method}
+The encoder combines frozen quantized MiniLM text vectors, confidence-independent mean embeddings of known categories within each level, and log duration. A two-layer GRU processes up to 20 previous interactions. The long representation pools up to 100 past tokens with exponential time weights. A gate combines these representations in 32 dimensions. Empty histories use a learned initial state. The state also represents the remaining decision budget.
+
+Let $P(c)$ contain node $c$ and its ancestors. We recompute decay times from the current past-only profile $z$ within the last 20 events. With time in seconds,
+\begin{align}
+v_c &= \theta + u(z)+\sum_{j\in P(c)}\delta_j
+                 +\langle Wz,e_c\rangle,\\
+\tau_c &= \mathrm{clip}(\exp v_c,15,3600),\\
+E_c &= 1-\exp\left[-\sum_{i<t} w_{ic}
+                 e^{-(t-t_i)/\tau_c}\right].
+\end{align}
+Here $t$ denotes decision time. The weight $w_{ic}$ splits one exposure across known nodes at a level. Missing levels receive zero weight. The shrinkage penalty weights squared increments by $(1+n_c)^{-1/2}$ using training support $n_c$. For a candidate, $E_l$ averages bounded exposure over its known nodes at level $l$. With a base logit $h$ and nonnegative sensitivities $b_l$,
+\begin{align}
+p_0&=\sigma(h),\quad p=\sigma(h-\sum_l b_l E_l),\\
+F&=p_0-p,\qquad r=\tilde w+0.1D-0.1F.
+\end{align}
+The target $\tilde w$ divides observed watch ratio by the training 95th percentile for the duration bucket and clips the result to $[0,1]$. Diversity $D$ multiplies $p_0$ by one minus maximum recent root-level Jaccard similarity, with no bonus for unknown roots. We freeze the supervised encoder before fitting exposure parameters and freeze both before value learning. The monotone head may miss positive repetition effects. Subtracting $F$ may also count a behavioral response twice.
+
+For observed action $a$, we use a Huber temporal-difference loss with a Double-DQN target, plus
+\[
+\alpha\left(\log\sum_{a'\in A_s}\exp Q(s,a')-Q(s,a)\right).
+\]
+The sampled panel contains the logged item and 31 other items. The next panel is sampled independently. Terminal transitions do not bootstrap. We use $\gamma=0.95$, $\alpha=0.5$ and Polyak updates of 0.005.
+
+\section{Pilot validation}
+The pilot used \nTrain{} training events and \nVal{} validation events across \nUsers{} validation users. We capped each user's contribution at 100 and 20 events respectively before applying the global limits in deterministic profile order. We used AdamW, batches of 64 and two epochs per stage, selecting each checkpoint by validation loss. The 12 fits took \totalSeconds{} seconds in total on an Intel i5-1135G7 CPU with one PyTorch thread. Software versions were Python 3.11.0 and PyTorch 2.10.0 CPU.
+
+We rank the logged item against 127 sampled alternatives under matched panels. We average each metric over users and seeds 42, 73 and 101. The 95\% descriptive intervals resample paired users 1,000 times after averaging seeds within user. A single relevant item makes recall equal to hit rate (HR). We use normalized watch ratios for prediction errors.
+
+\begin{table}[ht]\centering
+\caption{Big validation pilot. GRU4Rec and SASRec are supervised adaptations. Dashes indicate unavailable watch predictions.}
+\small\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrrrr}\toprule
+Policy & MAE & RMSE & HR@10 & NDCG@10\\\midrule
+\mainRows
+\bottomrule\end{tabular}
+\end{table}
+
+E7 minus E2 yielded $\maeDelta$ for MAE and $\rankDelta$ for NDCG@10. Popularity ranked highest among the four original policies. Both supervised controls ranked above it on average. The sample emphasizes early histories and cannot establish generalization.
+
+\subsection{Supervised controls}
+We adapted GRU4Rec and SASRec \cite{gru,sas} to the same semantic inputs and sampled next-item objective. The recurrent control uses a single GRU layer. The attention control uses two causal transformer layers with two heads each. Both read the last valid token of histories up to 100 events, using a learned start token for empty histories. The six additional fits took \supervisedSeconds{} CPU seconds in elapsed time summed over runs, including evaluation and reload checks.
+
+The controls optimize sampled cross-entropy. They use the better of two validation NDCG@10 scores to select weights. This directly favors the reported ranking metric. The CQL models select by stage loss and rank by estimated return. Matched candidates and seeds control sampling variation, but differing objectives and reuse of validation preclude a claim of policy superiority.
+
+\begin{figure}[ht]\centering
+\small\setlength{\unitlength}{0.94pt}
+\rankPlot
+\caption{Mean difference in validation NDCG@10 from E2 with paired 95\% bootstrap intervals. Positive values favor the row model. The vertical line marks zero.}
+\end{figure}
+
+\begin{table}[ht]\centering
+\caption{Exploratory ablations on Big validation, seed 42. Time includes initialization within the training routine.}
+\small
+\begin{tabular}{lrrr}\toprule
+Variant & MAE & NDCG@10 & Seconds\\\midrule
+\ablationRows
+\bottomrule\end{tabular}
+\end{table}
+
+E1 removes conservatism. E2 uses plain CQL. E3 adds diversity. E4 and E5 use fixed decay at root level and across the hierarchy, respectively. E6 learns independent node effects. E7 shares increments along paths. E8 keeps exposure features with zero penalty weight. E6 and E7 are close in this pilot. A single seed offers little evidence about sharing.
+
+\section{Contextual predictor check}
+We evaluated a separate predictor using the text of the candidate, recent viewing history and duration. A static comparator uses training means by duration bucket and a global fallback for unknown duration or fewer than 100 examples. Both used the same training sample. We averaged absolute error within each user before averaging users.
+
+\begin{table}[ht]\centering
+\caption{Validation MAE of normalized watch predictions. The interval is for contextual minus static MAE.}
+\small\setlength{\tabcolsep}{3pt}
+\begin{tabular}{rrrr}\toprule
+Seed & Contextual & Static & Paired 95\% interval\\\midrule
+\judgeRows
+\bottomrule\end{tabular}
+\end{table}
+All three intervals include zero. These results leave the benefit of context uncertain. Even a well-calibrated predictor on logged items could misrepresent reactions to changes in recommendation order.
+
+\section{Pending evaluation and limitations}
+The historical replay will use the same eligible items for each policy and user after the Big validation cutoff. We require 20 supported actions and cap the panel at 128. Using timestamps, identifiers and training catalogue membership alone, we identified 52,533 eligible pairs for 1,379 users with 20 to 106 items each. No eligible panel reaches the cap. Each policy will start with an empty history and take 20 actions without replacement. The static lookup cannot reproduce order-dependent reactions. The comparison will report relevance, diversity, uncertainty across users and seeds, and sensitivity to rare categories, exposure gaps and unknown items.
+
+The local video demonstration combines consented session choices with pilot predictions for licensed media. This domain shift prevents interpreting demonstration interactions as KuaiRec outcomes. Predicted exposure penalties do not identify fatigue or satisfaction.
+
+\section{Provisional conclusion}
+The validation pilot supports technical feasibility. The central hypothesis remains unresolved. Final results, policy trajectories, sensitivity analyses and team-approved authorship are pending. Validation protocol identifier (prefix) \texttt{\reportHash}.
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}

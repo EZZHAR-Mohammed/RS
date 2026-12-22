@@ -1,0 +1,93 @@
+name: reclab-fixture
+
+x-python: &python
+  build:
+    context: .
+    dockerfile: deploy/Dockerfile
+  environment:
+    FIXTURE_MODE: "true"
+    RECLAB_DB_PASSWORD_FILE: /run/local/password
+    ALLOWED_ORIGINS: "http://127.0.0.1:${FRONTEND_PORT:-5173},http://localhost:${FRONTEND_PORT:-5173}"
+  volumes:
+    - secret:/run/local:ro
+    - data:/app/data
+    - media:/app/media
+    - artifacts:/app/artifacts
+
+services:
+  credentials:
+    image: python:3.11-slim-bookworm
+    volumes:
+      - secret:/run/local
+    command:
+      - python
+      - -c
+      - |
+        import pathlib, secrets
+        path = pathlib.Path("/run/local/password")
+        if not path.exists():
+            with path.open("x") as f:
+                f.write(secrets.token_urlsafe(32))
+            path.chmod(0o444)
+  db:
+    image: postgres:17-bookworm
+    depends_on:
+      credentials: {condition: service_completed_successfully}
+    environment:
+      POSTGRES_DB: reclab
+      POSTGRES_USER: reclab
+      POSTGRES_PASSWORD_FILE: /run/local/password
+    volumes:
+      - secret:/run/local:ro
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "reclab", "-d", "reclab", "-h", "127.0.0.1"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+  setup:
+    <<: *python
+    command: ["python", "scripts/lab.py", "setup"]
+    depends_on:
+      db: {condition: service_healthy}
+  worker:
+    <<: *python
+    command: ["python", "-m", "backend.app.worker"]
+    depends_on:
+      setup: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "from backend.app.jobs import engine,worker_ready; c=engine.connect(); assert worker_ready(c); c.close()"]
+      interval: 20s
+      timeout: 10s
+      retries: 8
+  api:
+    <<: *python
+    command: ["python", "-m", "uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    depends_on:
+      setup: {condition: service_completed_successfully}
+    ports: ["127.0.0.1:${BACKEND_PORT:-8000}:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import json,urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1:8000/health'))['dataset_ready']"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  web:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.web
+    depends_on:
+      api: {condition: service_healthy}
+      worker: {condition: service_healthy}
+    ports: ["127.0.0.1:${FRONTEND_PORT:-5173}:8080"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+
+volumes:
+  secret:
+  postgres:
+  artifacts:
+  media:
+  data:

@@ -1,0 +1,6 @@
+d: 32
+batch: 64
+epochs: 2
+negatives: 31
+train_limit: 10000
+val_limit: 1024

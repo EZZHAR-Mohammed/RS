@@ -1,0 +1,8 @@
+# Use the same line endings across checkouts, including Windows.
+* text=auto eol=lf
+*.pdf binary
+# The saved training signature hashes the exact original bytes of these CRLF sources.
+ai_engine/rec_lab/data/batches.py -text
+ai_engine/rec_lab/data/prepare.py -text
+ai_engine/rec_lab/training/engine.py -text
+configs/films.json -text

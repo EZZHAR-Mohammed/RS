@@ -1,0 +1,183 @@
+"""Rebuild the pilot tables from verified validation artifacts, with no access to test feedback."""
+
+import hashlib
+import json
+import math
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+ART = ROOT / "artifacts"
+PAPER = ROOT / "docs/paper"
+sys.path.insert(0, str(ROOT))
+from ai_engine.rec_lab.baselines.report import verified  # noqa: E402
+
+
+def read(path: Path):
+    return json.loads(path.read_text(encoding="utf8"))
+
+
+def sha(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def checked(name: str, seeds: list[int]) -> tuple:
+    p = ART / "exports" / name
+    m = read(p / "manifest.json")
+    protocol = m["protocol"]
+    if (
+        m["mode"] != "real"
+        or m["split"] != "val"
+        or protocol["seeds"] != seeds
+        or m["protocol_hash"] != hashlib.sha256(json.dumps(protocol, sort_keys=True).encode()).hexdigest()
+        or protocol["split_hash"] != sha(ROOT / "data/processed/real/split_manifest.json")
+    ):
+        raise ValueError("Incompatible validation protocol")
+    for file in (
+        "aggregate.json",
+        "validation.json",
+        "results.json",
+        "traces.jsonl",
+        "users.json",
+        "results.csv",
+    ):
+        if sha(p / file) != m["checksums"][file]:
+            raise ValueError("Invalid measurement " + file)
+    times = {}
+    for run, h in m["checkpoints"].items():
+        d = ART / "runs" / run
+        info = read(d / "manifest.json")
+        if (
+            h != sha(d / "checkpoint_best.pt")
+            or h != info["best_sha256"]
+            or info["code_hash"] != protocol["code_hash"]
+        ):
+            raise ValueError("Invalid checkpoint " + run)
+        times[run] = info["seconds"]
+    rows = {(r["model"], r["metric"]): r for r in read(p / "aggregate.json")}
+    if any(r["protocol_hash"] != m["protocol_hash"] or r["n"] != m["users"] for r in rows.values()):
+        raise ValueError("Unexpected sample")
+    return m, rows, times
+
+
+def judges(main: dict) -> list[list[str]]:
+    report = read(ART / "diagnostics/pilot-v1/readiness.json")
+    protocol = main["protocol"]
+    if (
+        report["mode"] != "real"
+        or report["split"] != "val"
+        or report["split_hash"] != protocol["split_hash"]
+        or report["evaluator"] != sha(ROOT / "ai_engine/rec_lab/evaluation/readiness.py")
+        or [j["seed"] for j in report["judges"]] != protocol["seeds"]
+    ):
+        raise ValueError("Incompatible diagnostics")
+    rows = []
+    for j in report["judges"]:
+        m = j["macro_mae"]
+        if (
+            j["run_id"] != f"pilot-E2-{j['seed']}"
+            or main["checkpoints"][j["run_id"]] != j["checkpoint"]
+            or any(j[k] != protocol[k] for k in ("train_n", "val_n"))
+            or m["users"] != main["users"]
+            or not math.isclose(m["contextual"] - m["static"], m["delta"], abs_tol=1e-8)
+            or not m["lower_ci"] <= 0 <= m["upper_ci"]
+        ):
+            raise ValueError("Judge or interpretation changed, review the draft")
+        rows.append(
+            [
+                str(j["seed"]),
+                f"{m['contextual']:.5f}",
+                f"{m['static']:.5f}",
+                f"${m['lower_ci']:.5f}$ to ${m['upper_ci']:.5f}$",
+            ]
+        )
+    return rows
+
+
+def rank_plot(metrics: dict) -> str:
+    """Plot mean paired NDCG differences and bootstrap intervals in LaTeX picture units."""
+
+    def x(v: float) -> float:
+        if not -0.02 <= v <= 0.03:
+            raise ValueError("Update the axis range for these confidence intervals")
+        return 55 + (v + 0.02) * 3600
+
+    lines = [
+        r"\begin{picture}(245,100)",
+        rf"\put({x(0):.2f},18){{\line(0,1){{79}}}}",
+        r"\put(55,18){\line(1,0){180}}",
+    ]
+    for tick in (-0.02, -0.01, 0, 0.01, 0.02, 0.03):
+        lines.append(rf"\put({x(tick):.2f},15){{\line(0,1){{3}}}}")
+        lines.append(rf"\put({x(tick):.2f},7){{\makebox(0,0){{${tick:.2f}$}}}}")
+    for i, model in enumerate(("GRU4Rec", "SASRec", "Popularity", "Greedy", "E7")):
+        row = metrics[model, "delta_NDCG@10"]
+        y = 90 - 15 * i
+        lo, mean, hi = [x(row[k]) for k in ("lower_ci", "value", "upper_ci")]
+        lines.append(rf"\put(0,{y}){{\makebox(0,0)[l]{{{model}}}}}")
+        lines.append(rf"\put({lo:.2f},{y}){{\line(1,0){{{hi - lo:.2f}}}}}")
+        for bound in (lo, hi):
+            lines.append(rf"\put({bound:.2f},{y - 2}){{\line(0,1){{4}}}}")
+        lines.append(rf"\put({mean:.2f},{y}){{\circle*{{4}}}}")
+    return "\n".join(lines + [r"\end{picture}"])
+
+
+def main() -> None:
+    main, metrics, times = checked("pilot-main", [42, 73, 101])
+    ab, ablations, extra = checked("pilot-ablations", [42])
+    if any(
+        main["protocol"][k] != ab["protocol"][k] for k in ("panel_sha256", "sample_sha256", "split_hash")
+    ):
+        raise ValueError("Different pilot samples")
+    lines = ["% Generated by scripts/paper.py from validation reports only."]
+
+    def variable(key: str, value):
+        lines.append("\\newcommand{\\" + key + "}{" + str(value) + "}")
+
+    def table(key: str, rows):
+        variable(key, ("\n").join(" & ".join(cells) + " \\\\" for cells in rows))
+
+    variable("nTrain", main["protocol"]["train_n"])
+    variable("nVal", main["protocol"]["val_n"])
+    variable("nUsers", main["users"])
+    variable("totalSeconds", f"{sum((times | extra).values()):.2f}")
+    controls, duration = verified(ART, main)
+    metrics.update({(r["model"], r["metric"]): r for r in controls["metrics"]})
+    variable("supervisedSeconds", f"{duration:.2f}")
+    variable("rankPlot", rank_plot(metrics))
+    table("judgeRows", judges(main))
+
+    def cell(rows, model, key):
+        return f"{rows[model, key]['value']:.5f}" if (model, key) in rows else "--"
+
+    table(
+        "mainRows",
+        [
+            [model, *[cell(metrics, model, k) for k in ("MAE", "RMSE", "HR@10", "NDCG@10")]]
+            for model in ("Popularity", "Greedy", "E2", "E7", "GRU4Rec", "SASRec")
+        ],
+    )
+    table(
+        "ablationRows",
+        [
+            [
+                model,
+                cell(ablations, model, "MAE"),
+                cell(ablations, model, "NDCG@10"),
+                f"{extra['pilot-' + model + '-42']:.2f}",
+            ]
+            for model in [f"E{i}" for i in range(1, 9)]
+        ],
+    )
+    for key, name in (("MAE", "maeDelta"), ("NDCG@10", "rankDelta")):
+        r = metrics["E7", "delta_" + key]
+        variable(name, f"{r['value']:.5f}\\;[{r['lower_ci']:.5f}, {r['upper_ci']:.5f}]")
+    variable("reportHash", main["protocol_hash"][:16])
+    target = PAPER / "measurements.tex"
+    target.write_text("\n".join(lines) + "\n", encoding="utf8")
+    print(target.name, sha(target))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,48 @@
+name: RecLab CPU fixture
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  local:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      FIXTURE_MODE: "true"
+      TEST_WORKER: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.10.0
+          python -m pip install -r requirements.lock
+          python -m pip check
+          npm ci --prefix frontend
+          cd frontend
+          npx playwright install --with-deps chromium
+      - name: Check CPU pipeline, PostgreSQL, API and UI
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          docker compose config --quiet
+          python -m ruff check .
+          python scripts/lab.py setup
+          python -m alembic -c backend/alembic.ini check
+          npm --prefix frontend run lint
+          npm --prefix frontend run test
+          npm --prefix frontend run build
+          python -m backend.app.worker &
+          python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --no-access-log &
+          for attempt in {1..45}; do
+            if curl -fsS http://127.0.0.1:8000/health | grep -q '"worker":true'; then break; fi
+            sleep 1
+          done
+          python -m pytest -q
+          npm --prefix frontend run e2e

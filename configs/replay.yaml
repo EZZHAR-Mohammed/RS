@@ -1,0 +1,7 @@
+version: small-post-validation-v1
+expected_profiles: 1379
+horizon: 20
+catalogue: 128
+mask: train_items_after_big_validation
+models: [E2, E7]
+seeds: [42, 73, 101]

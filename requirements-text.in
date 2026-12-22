@@ -1,0 +1,2 @@
+onnxruntime>=1.21
+tokenizers==0.22.2

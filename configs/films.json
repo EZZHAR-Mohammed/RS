@@ -1,0 +1,439 @@
+[
+  {
+    "id": "film-01",
+    "cache_id": 25,
+    "title": "L’ara bleu et sa cacahuète",
+    "description": "Un ara décortique une cacahuète avec son bec.",
+    "category_paths": [
+      [
+        "Animaux",
+        "Oiseaux",
+        "Ara"
+      ]
+    ],
+    "mapping": [
+      17,
+      233,
+      1173
+    ],
+    "start": 0,
+    "length": 13,
+    "sound": false,
+    "crop": "",
+    "author": "Grendelkhan",
+    "original": "Blue and yellow macaw eating a peanut.webm",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Blue_and_yellow_macaw_eating_a_peanut.webm",
+    "license_name": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "upload_date": "2017-11-24T23:34:04Z",
+    "original_sha1": "bdeca1e2f3cf75ce982f832bdc518292d992a053",
+    "download_url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/c/c5/Blue_and_yellow_macaw_eating_a_peanut.webm/Blue_and_yellow_macaw_eating_a_peanut.webm.1080p.vp9.webm",
+    "bytes": 5032537,
+    "sha256": "f434285b41b2379d87a8c71eb787d686e8a0f92b2ba098606ff16e7cd8d9a700"
+  },
+  {
+    "id": "film-02",
+    "cache_id": 48,
+    "title": "La cascade du Jenbach",
+    "description": "Le torrent descend les rochers de Haute-Bavière.",
+    "category_paths": [
+      [
+        "Nature",
+        "Eau",
+        "Cascade"
+      ]
+    ],
+    "mapping": [
+      10,
+      142
+    ],
+    "start": 3,
+    "length": 11,
+    "sound": true,
+    "crop": "",
+    "author": "Mateus2019",
+    "original": "GER — BY – Oberbayern — Landkreis Rosenheim — Gemeinde Bad Feilnbach — Litzldorf — Schittweinstraße 35 (letzter Wasserfall vor Litzldorf) Mattes 2021.webm",
+    "source_url": "https://commons.wikimedia.org/wiki/File:GER_%E2%80%94_BY_%E2%80%93_Oberbayern_%E2%80%94_Landkreis_Rosenheim_%E2%80%94_Gemeinde_Bad_Feilnbach_%E2%80%94_Litzldorf_%E2%80%94_Schittweinstra%C3%9Fe_35_(letzter_Wasserfall_vor_Litzldorf)_Mattes_2021.webm",
+    "license_name": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "upload_date": "2021-10-16T16:25:40Z",
+    "original_sha1": "8364c47b1c24a60a277552b180ec49dcc7f96e3e",
+    "download_url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/2/2d/GER_%E2%80%94_BY_%E2%80%93_Oberbayern_%E2%80%94_Landkreis_Rosenheim_%E2%80%94_Gemeinde_Bad_Feilnbach_%E2%80%94_Litzldorf_%E2%80%94_Schittweinstra%C3%9Fe_35_%28letzter_Wasserfall_vor_Litzldorf%29_Mattes_2021.webm/GER_%E2%80%94_BY_%E2%80%93_Oberbayern_%E2%80%94_Landkreis_Rosenheim_%E2%80%94_Gemeinde_Bad_Feilnbach_%E2%80%94_Litzldorf_%E2%80%94_Schittweinstra%C3%9Fe_35_%28letzter_Wasserfall_vor_Litzldorf%29_Mattes_2021.webm.1080p.vp9.webm",
+    "bytes": 7913479,
+    "sha256": "3c3708214a0f33aefc68c4564ac1300901f97492420f1fcefed1502209ad60e5"
+  },
+  {
+    "id": "film-03",
+    "cache_id": 36,
+    "title": "Crème brûlée",
+    "description": "La première cuillerée sous le caramel.",
+    "category_paths": [
+      [
+        "Cuisine",
+        "Desserts",
+        "Caramel"
+      ]
+    ],
+    "mapping": [
+      12,
+      153,
+      1457
+    ],
+    "start": 8,
+    "length": 11,
+    "sound": false,
+    "crop": "",
+    "author": "Matt morphy",
+    "original": "Crème brûlée.webm",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Cr%C3%A8me_br%C3%BBl%C3%A9e.webm",
+    "license_name": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "upload_date": "2020-09-12T20:55:23Z",
+    "original_sha1": "a238d1ae1459e0e0e89d45d51cd066b63ebc45ab",
+    "download_url": "https://upload.wikimedia.org/wikipedia/commons/5/56/Cr%C3%A8me_br%C3%BBl%C3%A9e.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+    "bytes": 939532,
+    "sha256": "d0c8ab51ab261c14a5fa55dcfefd24b1b75f78da97047f81950de03f02d91839"
+  },
+  {
+    "id": "film-04",
+    "cache_id": 135,
+    "title": "Sur les rails",
+    "description": "Une locomotive EP20 longe le quai de Sortirovochnaya.",
+    "category_paths": [
+      [
+        "Voyages",
+        "Ferroviaire",
+        "Train"
+      ]
+    ],
+    "mapping": [
+      10,
+      141
+    ],
+    "start": 0,
+    "length": 12,
+    "sound": true,
+    "crop": "",
+    "author": "Artyom Svetlov",
+    "original": "RZD EP20-049 2021-08 Sortirovochnaya 1628107415.webm",
+    "source_url": "https://commons.wikimedia.org/wiki/File:RZD_EP20-049_2021-08_Sortirovochnaya_1628107415.webm",
+    "license_name": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0",
+    "upload_date": "2024-10-16T21:52:17Z",
+    "original_sha1": "8024ee4121d3993c5e69b0cfb5f295813335fa60",
+    "download_url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/d/d3/RZD_EP20-049_2021-08_Sortirovochnaya_1628107415.webm/RZD_EP20-049_2021-08_Sortirovochnaya_1628107415.webm.1080p.vp9.webm",
+    "bytes": 9410251,
+    "sha256": "e0bd4d67f7bdc60535d48e5348ead5070d0c84097e09b49b990e3e198eaeb923"
+  },
+  {
+    "id": "film-05",
+    "cache_id": 159,
+    "title": "Le vent de Salinas",
+    "description": "Une éolienne à axe vertical en Californie.",
+    "category_paths": [
+      [
+        "Sciences",
+        "Énergie",
+        "Éolienne"
+      ]
+    ],
+    "mapping": [
+      29
+    ],
+    "start": 0,
+    "length": 7.7,
+    "sound": false,
+    "crop": "",
+    "author": "Grendelkhan",
+    "original": "Vertical-axis wind turbine at Hartnell College Alisal Campus.gk.webm",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Vertical-axis_wind_turbine_at_Hartnell_College_Alisal_Campus.gk.webm",
+    "license_name": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "upload_date": "2017-01-12T23:48:34Z",
+    "original_sha1": "6bef24897e3a8ad174a54a29c36f56c9ed488bd1",
+    "download_url": "https://upload.wikimedia.org/wikipedia/commons/4/4d/Vertical-axis_wind_turbine_at_Hartnell_College_Alisal_Campus.gk.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+    "bytes": 5983339,
+    "sha256": "7d7cd2988ada4400ad5159a250cc5c99433aebb4963e76ebc9f33d7af6f37ac5"
+  },
+  {
+    "id": "film-06",
+    "cache_id": 132,
+    "title": "Après la pluie",
+    "description": "Un arc-en-ciel traverse le ciel de Dedham.",
+    "category_paths": [
+      [
+        "Nature",
+        "Ciel",
+        "Arc-en-ciel"
+      ]
+    ],
+    "mapping": [
+      10,
+      142
+    ],
+    "start": 2,
+    "length": 12,
+    "sound": false,
+    "crop": "",
+    "author": "Briancua",
+    "original": "Rainbow over Mother Brook.webm",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Rainbow_over_Mother_Brook.webm",
+    "license_name": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "upload_date": "2015-04-15T03:24:40Z",
+    "original_sha1": "56783e38b951e1abfc16aad5195e7b86969aa6f7",
+    "download_url": "https://upload.wikimedia.org/wikipedia/commons/3/37/Rainbow_over_Mother_Brook.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+    "bytes": 2073231,
+    "sha256": "d7c2d550c545f1caf920b1a9dafff434ac67f6fc15a5c81eb122be3e59e85416"
+  },
+  {
+    "id": "film-07",
+    "cache_id": 31,
+    "title": "La toilette du chat",
+    "description": "Un chat roux sur les marches.",
+    "category_paths": [
+      [
+        "Animaux",
+        "Félins",
+        "Chat"
+      ]
+    ],
+    "mapping": [
+      17,
+      233,
+      1168
+    ],
+    "start": 2,
+    "length": 14,
+    "sound": false,
+    "crop": "crop=604:1080,",
+    "author": "Carrotkit",
+    "original": "Cat scratching.webm",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Cat_scratching.webm",
+    "license_name": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "upload_date": "2016-04-03T09:52:40Z",
+    "original_sha1": "97b2151ea1d2c95ebb25b5c059bee536b6ff8687",
+    "download_url": "https://upload.wikimedia.org/wikipedia/commons/d/da/Cat_scratching.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+    "bytes": 5314628,
+    "sha256": "5b3257fad0919c6480c23457cb0ef506710f73685992f40c8ec53e18d7f3029c"
+  },
+  {
+    "id": "film-08",
+    "cache_id": 152,
+    "title": "Vienne vue du ciel",
+    "description": "Le paysage autrichien depuis un hublot.",
+    "category_paths": [
+      [
+        "Voyages",
+        "Aviation",
+        "Vienne"
+      ]
+    ],
+    "mapping": [
+      26,
+      257
+    ],
+    "start": 0,
+    "length": 11,
+    "sound": true,
+    "crop": "",
+    "author": "JTs",
+    "original": "TO4025 VIE-ORY 2018 02 View near Vienna.webm",
+    "source_url": "https://commons.wikimedia.org/wiki/File:TO4025_VIE-ORY_2018_02_View_near_Vienna.webm",
+    "license_name": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "upload_date": "2018-12-29T12:58:56Z",
+    "original_sha1": "00efcac931f7c727a54118db3d898936cf2d0526",
+    "download_url": "https://upload.wikimedia.org/wikipedia/commons/3/33/TO4025_VIE-ORY_2018_02_View_near_Vienna.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+    "bytes": 16076492,
+    "sha256": "19736a52a6be15c66d7c46a3a2bbf728ce50273db608b3fa0a0a73332c001e5e"
+  },
+  {
+    "id": "film-09",
+    "cache_id": 155,
+    "title": "Sandwich au thon",
+    "description": "Préparation dans la médina en Tunisie.",
+    "category_paths": [
+      [
+        "Cuisine",
+        "Street food",
+        "Sandwich"
+      ]
+    ],
+    "mapping": [
+      12,
+      153,
+      1456
+    ],
+    "start": 0,
+    "length": 14,
+    "sound": false,
+    "crop": "crop=450:800:80:260,",
+    "author": "Fizwizviz",
+    "original": "Tunisian fastfood.ogv",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Tunisian_fastfood.ogv",
+    "license_name": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "upload_date": "2017-01-18T22:30:39Z",
+    "original_sha1": "9c56546bc23dcc452d6320e3f9de637f959006c3",
+    "download_url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/d/d3/Tunisian_fastfood.ogv/Tunisian_fastfood.ogv.1080p.vp9.webm",
+    "bytes": 24562009,
+    "sha256": "7d6526c87023ac9ffe41fcc58a70aa17b3f7c0edef96c4d176346be89bceb8e7"
+  },
+  {
+    "id": "film-10",
+    "cache_id": 35,
+    "title": "Les pistons de Crossness",
+    "description": "La machine à vapeur Prince Consort à Londres.",
+    "category_paths": [
+      [
+        "Sciences",
+        "Mécanique",
+        "Vapeur"
+      ]
+    ],
+    "mapping": [
+      29
+    ],
+    "start": 0,
+    "length": 6,
+    "sound": false,
+    "crop": "",
+    "author": "Secretlondon",
+    "original": "Crossness steam engine.webm",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Crossness_steam_engine.webm",
+    "license_name": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "upload_date": "2016-04-10T22:07:30Z",
+    "original_sha1": "fb61a372f51091a7964ecdad73cc6069d6100e22",
+    "download_url": "https://upload.wikimedia.org/wikipedia/commons/5/58/Crossness_steam_engine.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+    "bytes": 2228237,
+    "sha256": "8d3ad9b1f1507b9b078d03ab5e6b2a012a046b601510e7e45f00f0f9a6b835c2"
+  },
+  {
+    "id": "film-11",
+    "cache_id": 139,
+    "title": "Neige à Fribourg",
+    "description": "Les premiers flocons sur une rue suisse.",
+    "category_paths": [
+      [
+        "Nature",
+        "Ciel",
+        "Neige"
+      ]
+    ],
+    "mapping": [
+      10,
+      141
+    ],
+    "start": 0,
+    "length": 9,
+    "sound": false,
+    "crop": "",
+    "author": "Canbel",
+    "original": "Snowfall in Freiburg Switzerland.ogv",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Snowfall_in_Freiburg_Switzerland.ogv",
+    "license_name": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "upload_date": "2017-04-12T08:19:13Z",
+    "original_sha1": "7f37abb04a2606a9a51b9dfe967a32097c70fa01",
+    "download_url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/7/75/Snowfall_in_Freiburg_Switzerland.ogv/Snowfall_in_Freiburg_Switzerland.ogv.1080p.vp9.webm",
+    "bytes": 4927959,
+    "sha256": "e2fda1b01b959e9a763f4ad0b8fca74fcb5272501906fdb686d2bcfc9ab11763"
+  },
+  {
+    "id": "film-12",
+    "cache_id": 136,
+    "title": "Un goéland à San Francisco",
+    "description": "Sur le bitume, près du Pier 39.",
+    "category_paths": [
+      [
+        "Animaux",
+        "Oiseaux",
+        "Goéland"
+      ]
+    ],
+    "mapping": [
+      17,
+      183
+    ],
+    "start": 6.4,
+    "length": 8.5,
+    "sound": false,
+    "crop": "",
+    "author": "Atomicdragon136",
+    "original": "Seagull and pigeons eating bread.webm",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Seagull_and_pigeons_eating_bread.webm",
+    "license_name": "CC BY 3.0",
+    "license_url": "https://creativecommons.org/licenses/by/3.0",
+    "upload_date": "2018-04-16T21:12:53Z",
+    "original_sha1": "eef698e3e079f0879c11715140e420b4b077fd76",
+    "download_url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/4/4d/Seagull_and_pigeons_eating_bread.webm/Seagull_and_pigeons_eating_bread.webm.1080p.vp9.webm",
+    "bytes": 6515897,
+    "sha256": "53b7f6f0229ac1761aae851526f620ebf74817e3d2313a2596f8b9290f12b30b"
+  },
+  {
+    "id": "film-13",
+    "cache_id": 165,
+    "title": "Le tram de Californie",
+    "description": "Le tramway arrive à la station Hamilton.",
+    "category_paths": [
+      [
+        "Voyages",
+        "Ferroviaire",
+        "Tramway"
+      ]
+    ],
+    "mapping": [
+      10,
+      141
+    ],
+    "start": 17,
+    "length": 16,
+    "sound": true,
+    "crop": "",
+    "author": "Grendelkhan",
+    "original": "VTA light rail arriving at Hamilton station.webm",
+    "source_url": "https://commons.wikimedia.org/wiki/File:VTA_light_rail_arriving_at_Hamilton_station.webm",
+    "license_name": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "upload_date": "2017-11-25T02:09:06Z",
+    "original_sha1": "55b82897797484227a5ad2c31f5e41dd8c3bd450",
+    "download_url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/1/14/VTA_light_rail_arriving_at_Hamilton_station.webm/VTA_light_rail_arriving_at_Hamilton_station.webm.1080p.vp9.webm",
+    "bytes": 23607884,
+    "sha256": "a9892a4686937b4b517a37cbf7e8a353bc7a1b2028930a4329a2cd9ac9fc4d89"
+  },
+  {
+    "id": "film-14",
+    "cache_id": 37,
+    "title": "Trdelník à Prague",
+    "description": "Cuisson de la pâte enroulée sur des broches.",
+    "category_paths": [
+      [
+        "Cuisine",
+        "Pâtisserie",
+        "Trdelník"
+      ]
+    ],
+    "mapping": [
+      12,
+      153,
+      1106
+    ],
+    "start": 0,
+    "length": 8,
+    "sound": false,
+    "crop": "crop=426:760:106:310,",
+    "author": "Mateus2019",
+    "original": "CZE – Mittelböhmen — Prag — Oblast 1 (Trdelník production) 2024-01-25 Mattes.ogv",
+    "source_url": "https://commons.wikimedia.org/wiki/File:CZE_%E2%80%93_Mittelb%C3%B6hmen_%E2%80%94_Prag_%E2%80%94_Oblast_1_(Trdeln%C3%ADk_production)_2024-01-25_Mattes.ogv",
+    "license_name": "CC BY 3.0 de",
+    "license_url": "https://creativecommons.org/licenses/by/3.0/de/deed.en",
+    "upload_date": "2024-08-15T09:27:26Z",
+    "original_sha1": "aff4bb705231c4b87c270aa17f53b6e6e5883d6b",
+    "download_url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/9/9e/CZE_%E2%80%93_Mittelb%C3%B6hmen_%E2%80%94_Prag_%E2%80%94_Oblast_1_%28Trdeln%C3%ADk_production%29_2024-01-25_Mattes.ogv/CZE_%E2%80%93_Mittelb%C3%B6hmen_%E2%80%94_Prag_%E2%80%94_Oblast_1_%28Trdeln%C3%ADk_production%29_2024-01-25_Mattes.ogv.1080p.vp9.webm",
+    "bytes": 4195767,
+    "sha256": "5152caa0628a2127664faeba66e2dd52454b9b033fc73118167af602f2b44c53"
+  }
+]
