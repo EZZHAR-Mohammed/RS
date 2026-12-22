@@ -11,11 +11,13 @@ jobs:
       TEST_WORKER: "1"
       OMP_NUM_THREADS: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "24"
           cache: npm
@@ -28,21 +30,50 @@ jobs:
           npm ci --prefix frontend
           cd frontend
           npx playwright install --with-deps chromium
-      - name: Check CPU pipeline, PostgreSQL, API and UI
+      - name: Validate Compose and Python sources
         run: |
-          export PATH="$(pg_config --bindir):$PATH"
           docker compose config --quiet
-          python -m ruff check .
-          python scripts/lab.py setup
-          python -m alembic -c backend/alembic.ini check
+          python -m ruff check --output-format=github .
+      - name: Start PostgreSQL 17 on loopback
+        run: |
+          export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          docker run --detach --name reclab-ci --env POSTGRES_PASSWORD \
+            --publish 127.0.0.1:55432:5432 postgres:17-bookworm
+          echo "DATABASE_URL=postgresql+psycopg://postgres:$POSTGRES_PASSWORD@127.0.0.1:55432/postgres" >> "$GITHUB_ENV"
+          for attempt in {1..45}; do
+            if docker exec reclab-ci pg_isready -h 127.0.0.1 -U postgres; then exit 0; fi
+            sleep 1
+          done
+          echo "::error::PostgreSQL did not become ready"
+          exit 1
+      - name: Create schema on an empty database
+        run: python -m alembic -c backend/alembic.ini upgrade head
+      - name: Prepare synthetic data
+        run: python -m ai_engine.rec_lab.cli prepare
+      - name: Check fixture, train tiny CPU models and generate demo clips
+        run: python scripts/lab.py setup
+      - name: Check database migrations
+        run: python -m alembic -c backend/alembic.ini check
+      - name: Typecheck, test and build UI
+        run: |
           npm --prefix frontend run lint
           npm --prefix frontend run test
           npm --prefix frontend run build
+      - name: Start API and worker
+        run: |
           python -m backend.app.worker &
           python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --no-access-log &
           for attempt in {1..45}; do
-            if curl -fsS http://127.0.0.1:8000/health | grep -q '"worker":true'; then break; fi
+            if curl -fsS http://127.0.0.1:8000/health | grep -q '"worker":true'; then exit 0; fi
             sleep 1
           done
-          python -m pytest -q
-          npm --prefix frontend run e2e
+          echo "::error::API or worker did not become ready"
+          exit 1
+      - name: Test models, PostgreSQL, API and worker
+        run: python -m pytest -q
+      - name: Run browser journeys
+        run: npm --prefix frontend run e2e
+      - name: Stop CI database
+        if: always()
+        run: docker stop reclab-ci || true

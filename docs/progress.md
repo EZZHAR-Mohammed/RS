@@ -1,5 +1,11 @@
 # Avancement du 22 décembre 2026
 
+## 20 h 52 · vérification depuis GitHub
+
+Le commit `dfd695f` a été publié sur `main`. Un clone anonyme puis le téléchargement ZIP ont fourni les mêmes 130 fichiers. Ruff et les dix tests de démarrage ont réussi dans le clone avec le Python du poste. La préparation et la vérification de la fixture ont donné 768 transitions train et 96 validation sans erreur. Les essais locaux de cette publication n’ont pas relancé les entraînements.
+
+Le [premier passage de GitHub Actions](https://github.com/EZZHAR-Mohammed/RS/actions/runs/51166080138) a installé les dépendances puis échoué dans une étape regroupant tous les contrôles. Les journaux détaillés requièrent un accès authentifié. La CI sépare désormais les étapes et emploie un PostgreSQL 17 isolé, avec mot de passe éphémère et accès local au runner. Vérifier le dernier résultat dans [Actions](https://github.com/EZZHAR-Mohammed/RS/actions/workflows/fixture.yml). Les données et les poids du PC restent exclus.
+
 ## 20 h 45 · préparation du dépôt GitHub
 
 Le propriétaire a demandé de publier les sources sur [EZZHAR-Mohammed/RS](https://github.com/EZZHAR-Mohammed/RS). Le [prompt](PROMPT_REPRISE.md) et la [transmission](REPRISE_AGENT.md#sur-un-clone-neuf) distinguent un clone neuf du PC d’origine. Prochaine priorité P7, synthèse appariée sur petits exports synthétiques. Campagne du PC maintenue en pause.
