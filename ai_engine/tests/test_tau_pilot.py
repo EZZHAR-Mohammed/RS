@@ -9,6 +9,7 @@ from torch import nn
 
 from ai_engine.rec_lab import bridge
 from ai_engine.rec_lab.common import root
+from ai_engine.rec_lab.data.batches import Catalogue
 from ai_engine.rec_lab.training.stream import Split
 from scripts import evaluate_tau_pilot as evaluation
 from scripts import tau_pilot as pilot
@@ -85,7 +86,10 @@ def test_profile_selection_and_paired_effects():
 
 
 def test_tau_fixture_reload_and_paired_sampling(tmp_path):
-    cat = bridge.catalogue(False)
+    # A previous serving test may have populated the cached catalogue in inference_mode.
+    # Training needs ordinary tensors for the taxonomy indices saved by autograd.
+    cat = Catalogue(root(False))
+    assert not cat.parents.is_inference()
     source, meta = bridge.engine(False, "demo-ahsa")
     cfg = dict(meta["config"], epochs=2)
     splits = {s: Split(root(False), s, cfg) for s in ("train", "val")}
