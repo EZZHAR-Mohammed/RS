@@ -1,0 +1,231 @@
+\documentclass[10pt,a4paper]{article}
+\linespread{1.09}
+\usepackage[margin=23mm]{geometry}
+\usepackage{amsmath,booktabs,url,graphicx}
+\input{final_tables}
+\setlength{\parindent}{1em}
+\setlength{\emergencystretch}{2em}
+\setlength{\parskip}{2pt}
+\raggedbottom
+\pagestyle{myheadings}
+\markboth{RecLab AI \quad AHSA-CQL}{RecLab AI \quad AHSA-CQL \hfill KuaiRec 2.0 \quad}
+\title{\textbf{AHSA-CQL and the Watch--Diversity Trade-off in Short Video Recommendation}\\[5pt]
+\large Hierarchical exposure in discrete offline reinforcement learning}
+\author{Mohammed EZZHAR \quad and \quad Oussama EZZAHRI\\[5pt]
+\normalsize Faculté des Sciences et Techniques de Marrakech (FSTG)\\
+\normalsize Université Cadi Ayyad, Marrakech, Morocco}
+\date{29 December 2026}
+\begin{document}
+\maketitle
+\begin{quote}
+\noindent\textbf{Abstract}\quad
+Does modeling accumulated exposure help an offline recommender select a more diverse sequence of videos? We evaluate AHSA-CQL, a discrete conservative value model with hierarchical exposure features, learned time constants and a bounded watch penalty. On chronological KuaiRec 2.0 validation data, the model improved next-item NDCG@10 by 0.94\% relative to CQL while selecting more consecutive videos from the same topic in a contextual simulator. We then performed a locked comparison of four policies on 1,379 profiles with historical outcomes, three training seeds and twenty selections per session. Relative to CQL, AHSA-CQL increased mean raw watch ratio by 0.003334 and reduced intra-list diversity by 0.010871. Both adjusted paired intervals exclude zero. A greedy predictor had the highest mean watch ratio and popularity had the highest diversity. In ablations, the direct exposure input to the value function accounted for much of the increase in simulated repetition. These outcomes concern selection on a limited historical support. Human fatigue and long-term satisfaction remain unmeasured.
+\end{quote}
+\noindent\textbf{Keywords}\quad sequential recommendation, CQL, exposure, diversity, KuaiRec.
+
+\section{Introduction}
+A viewer may welcome a second tutorial on a familiar topic, then skip the fifth. An offline recommender sees which actions the logging policy exposed and how long playback lasted. Both persistent interests and the policy's own tendency to repeat a topic can explain the resulting sequence. A value function trained on such sequences can reward exactly the pattern that an exposure penalty aims to discourage.
+
+We investigate this tension with adaptive hierarchical saturation modeling in conservative Q-learning (AHSA-CQL). The design associates each category with a time constant that depends on a profile representation and parameters shared across its ancestry. The same exposure history enters a monotone watch predictor and a value function whose weights may take either sign. This distinction yields a testable prediction. Accurate ranking of a logged action can coexist with an increase in repetition when the policy generates many actions.
+
+Our study asks how hierarchy, learned time scales and parent--child sharing affect prediction, whether the policy jointly improves watch and diversity, and how robust the findings are to initialization and seed. We contribute an implementation, a sequence of controlled comparisons and a locked historical evaluation. The evidence for the individual mechanisms varies substantially.
+
+We first relate the proposed mechanism to earlier approaches. We then describe the data, learning procedure and evaluation design. We present the development experiments before the locked test, discuss the findings alongside prior results, and document the software implementation and directions for future work.
+
+\section{Related work}
+CQL regularizes the values of actions that receive little support in offline data \cite{cql}. ROLeR considers reward estimation and shaping for offline recommendation \cite{roler}. In our setting a temporal feature can also help discriminate logged actions from sampled alternatives. We examine this possibility with a training sample and an inference intervention.
+
+CIRS addresses overexposure and interactive recommendation on KuaiRec \cite{cirs,kuairec}. Xie et al.\ already model fatigue at multiple granularities \cite{xie2022fatigue}. FRec relates historical and target interests \cite{frec}, while FAN exploits category-sensitive negative feedback in click prediction \cite{fan}. Our labels concern playback. Personalized category utility \cite{utility} and time-dependent recovery in bandits \cite{recover} provide precedents for saturation and recovery. We investigate one particular combination of hierarchical temporal sharing and discrete offline control. The existence of multiple taxonomy levels alone establishes no novelty.
+
+Three recent studies illustrate distinct design choices. Yan varies the discount on future rewards \cite{yan}. Our discount stays fixed while the influence of previous exposures decays. Di studies DQN with immediate and delayed objectives in a KuaiRec simulator \cite{di}. The present replay scores recorded outcomes under a restricted mask. Li et al.\ introduce KuaiRecV2 for continual, diversified and multi-task recommendation \cite{v2}. Our data are KuaiRec 2.0, a distinct release. We compare within-study findings in the discussion and identify the differences in measurement and experimental support.
+
+\section{Data and state construction}
+We use the Big and Small matrices of KuaiRec 2.0 \cite{kuairec}. Of 12,530,806 Big records, the cleaning procedure removes 965,819 duplicates under the audit key and 4,373 remaining events at ambiguous user timestamps. Global chronological boundaries leave 9,248,492 training interactions from 7,176 profiles, 1,156,061 validation interactions from 6,884 profiles and 1,156,061 reserved interactions. A session restarts at a partition boundary or after 1,800 seconds of inactivity. A twenty-step task boundary can retain past events within that session. Profiles can recur across time.
+
+Popularity, category vocabulary, duration statistics and watch scales come from training. Text and taxonomy are static metadata, with uncertain historical availability. The current action and its response enter the history only after scoring. The policy sees the time since earlier events. Future log timestamps never set the clock of a generated trajectory.
+
+\begin{figure}[ht]
+\centering\small
+\fbox{\parbox{.92\linewidth}{\centering
+Frozen multilingual text, taxonomy, duration\\
+$\downarrow$ item projection\\
+Short GRU and time-weighted long history\\
+$\downarrow$ gated state $z_t$ and candidate $e_a$\\
+Hierarchical exposure $\rightarrow$ watch prediction\\
+$\downarrow$ frozen features and shaped reward\\
+Candidate-conditioned CQL and target network}}
+\caption{Implemented E7 computation, shown schematically. The separate evaluation model never supplies training rewards.}
+\end{figure}
+
+\section{Proposed approach}
+The encoder combines frozen quantized MiniLM text vectors, confidence-independent mean embeddings of known categories within each level, and log duration. A two-layer GRU processes up to 20 previous interactions. The long representation pools up to 100 past tokens with exponential time weights. A gate combines these representations in 32 dimensions. Empty histories use a learned initial state. The state also represents the remaining decision budget.
+
+Let $P(c)$ contain node $c$ and its ancestors. We recompute decay times from the current past-only profile $z$ within the last 20 events. With time in seconds,
+\begin{align}
+v_c &= \theta + u(z)+\sum_{j\in P(c)}\delta_j
+                 +\langle Wz,e_c\rangle,\\
+\tau_c &= \mathrm{clip}(\exp v_c,15,3600),\\
+E_c &= 1-\exp\left[-\sum_{i<t} w_{ic}
+                 e^{-(t-t_i)/\tau_c}\right].
+\end{align}
+Here $t$ denotes decision time. The weight $w_{ic}$ splits one exposure across known nodes at a level. Missing levels receive zero weight. The shrinkage penalty weights squared increments by $(1+n_c)^{-1/2}$ using training support $n_c$. For a candidate, $E_l$ averages bounded exposure over its known nodes at level $l$. With a base logit $h$ and nonnegative sensitivities $b_l$,
+\begin{align}
+p_0&=\sigma(h),\quad p=\sigma(h-\sum_l b_l E_l),\\
+F&=p_0-p,\qquad r=\tilde w+0.1D-0.1F.
+\end{align}
+The target $\tilde w$ divides observed watch ratio by the training 95th percentile for the duration bucket and clips the result to $[0,1]$. Diversity $D$ multiplies $p_0$ by one minus maximum recent root-level Jaccard similarity, with no bonus for unknown roots. We freeze the supervised encoder before fitting exposure parameters and freeze both before value learning. The monotone head may miss positive repetition effects. Subtracting $F$ may also count a behavioral response twice.
+
+For observed action $a$, we use a Huber temporal-difference loss with a Double-DQN target, plus
+\[
+\alpha\left(\log\sum_{a'\in A_s}\exp Q(s,a')-Q(s,a)\right).
+\]
+The sampled panel contains the logged item and 31 other items. The next panel is sampled independently. Terminal transitions do not bootstrap. We use $\gamma=0.95$, $\alpha=0.5$ and Polyak updates of 0.005.
+
+
+The scoring function makes a key distinction explicit. With candidate vector $e_a$, projected features $f,g$, dimension $d$, and exposure vector $E$, it is
+\[
+ Q(s,a)= f(z_s)^\top g(e_a)/\sqrt d + w^\top E(s,a).
+\]
+Each coefficient in $w$ is free to become positive. The penalty $F$ affects the reward used in value learning. At inference the system selects the largest allowed $Q$ directly. Applying another subtraction of $F$ would change the learned policy.
+
+\subsection{Comparisons and resource budget}
+E2 is standard discrete CQL with a zero exposure input. E3 adds the diversity bonus. E8 uses the bonus and the hierarchical exposure input with zero saturation penalty. E7 adds that penalty. E6 replaces the shared increments of E7 with independent node parameters and changes the associated regularization. Thus E7 versus E6 tests a package of choices. Greedy maximizes the immediate watch estimate from E2, and Popularity ranks by training frequency.
+
+The five learned variants each use seeds 42, 73 and 101, batches of 192, and two epochs per stage. We select the minimum validation loss at each stage. The supervised and value learning rates are $10^{-3}$ and $10^{-4}$ respectively. The shrinkage coefficient is 0.01 for E7. The common implementation stores 68,824 parameters per run, including inactive components. Training across fifteen runs took \HoursTotal{} cumulative hours on Tesla T4 GPUs with Python 3.13.18 and PyTorch 2.14.1+cu130. The separate time-constant experiments below do not contribute weights to these policies.
+
+\section{Evaluation design}
+\subsection{Two development tasks on Big}
+For next-item validation, the observed action competes against 127 other training videos. A common panel and tie-breaking order are used across policies. Each event has one target, so hit rate at ten equals recall at ten. NDCG@10 discounts retrieval by rank. We average within profile before averaging over profiles. Since validation also guided checkpoint selection, all such comparisons are exploratory.
+
+For contextual rollouts, each of the 6,884 profiles starts either empty or with up to twenty events from the last training session (mean 8.57). Each policy receives the same initial set of 128 videos from the 8,989-item training catalogue for a given profile, start and seed. Prefix items and previously selected actions are excluded. For twenty steps a common response model from the matching E2 run predicts normalized watch after each choice. The elapsed time is the predicted ratio times nominal duration plus two seconds. This assignment shares a prediction model with E2 and Greedy. Its errors can propagate through time.
+
+On known videos the response model's profile-level mean absolute error (MAE) was 0.19333 versus 0.20782 for a static reference. Performance deteriorated on new videos. Restricting the simulated catalogue to training items reduces that specific mismatch. Prediction on a sequence generated by the recommender still involves a distribution shift.
+
+\subsection{Locked historical replay on Small}
+The final comparison uses E7 and E2, with Greedy and Popularity as secondary references. We fixed the six checkpoint digests, support, code, seeds, metrics and joint decision rule before consulting the reserved outcomes. The eligible pairs have a known timestamp after the end of Big validation, a training-supported video and a unique outcome on the chosen support. We require twenty available actions. Under a cap of 128 this leaves 52,533 pairs across 1,379 profiles and 918 distinct videos, with 20 to 106 actions per profile.
+
+Each policy starts from an empty history. The seed and profile determine a common permutation for ties. After a choice the video becomes unavailable and the recorded watch ratio is revealed. Normalized watch enters the state. The clock advances by nominal duration times the raw ratio plus two seconds. The replay changes the sequence of actions presented to the model, while each user--video outcome stays fixed. Availability on this mask is itself selective. We cannot evaluate unsupported actions.
+
+The first primary endpoint is mean raw watch ratio across twenty choices. Repeated playback permits values above one. The second is intra-list diversity (ILD). Let $R_i$ denote the set of known roots for video $i$, and $B$ the unordered pairs of positions with two nonempty sets. We calculate
+\[
+ \mathrm{ILD} = \frac{1}{|B|}\sum_{(i,j)\in B}
+ \left(1 - \frac{|R_i\cap R_j|}{|R_i\cup R_j|}\right).
+\]
+There are at most 190 eligible pairs. A missing measure is excluded on its own support. For twelve profiles all twenty choices exhaust the mask, so both primary means are invariant to order. We retain those profiles. Adjacent repetition counts a shared category prefix at each depth among neighboring positions with both labels known. It can change under reordering alone.
+
+\subsection{Paired inference}
+For each endpoint we include profiles with both policies observed at all three seeds. The contrast is E7 minus E2. For each profile we average the three paired differences at equal weight. Their mean across profiles estimates the effect on this support. We resample the profile means with replacement 1,000 times using seed 2026. Percentiles 1.25 and 98.75 yield approximate two-sided 97.5\% intervals, with a Bonferroni correction for two primary endpoints at nominal family error 5\%. Opposite signs with both intervals excluding zero define a trade-off. Joint improvement requires both lower limits above zero. An interval touching zero leaves direction unresolved. The intervals condition on the fitted weights. We separately give the sample standard deviation over the three seed means. Other intervals are descriptive at 95\%.
+
+\section{Development findings}
+\begin{table}[htbp]
+\centering\small
+\caption{Big validation and simulated sessions. NDCG and HR use the top ten. ILD uses a training prefix. Repeat denotes adjacent root overlap in percent with and without that prefix. Hours sum the three training seeds per variant.}
+\medskip
+\begin{tabular}{lrrrrrr}\toprule
+Model & NDCG & HR & ILD & Repeat, prefix & Repeat, empty & Hours\\\midrule
+\BigRows
+\bottomrule\end{tabular}
+\end{table}
+
+E7 improved NDCG@10 by 0.001045 over E2 (95\% paired interval 0.000928 to 0.001161). The corresponding relative gain was 0.94\%. Greedy achieved 0.060158 and Popularity 0.043043. The small watch prediction difference between E2 and E7 (MAE 0.202700 versus 0.202319) gives limited support to the prediction hypothesis. That contrast changes several components together.
+
+\paragraph{Why does repetition increase?}
+The diversity bonus alone (E3 versus E2) lowered repetition by about 0.22 percentage points with a prefix. Introducing exposure into the critic (E8 versus E3) increased it by 19.28 points. Adding the saturation penalty (E7 versus E8) recovered only about 0.10 points. The effect of sharing (E7 versus E6) on NDCG@10 was 0.000016, with a 95\% interval from $-0.000009$ to $0.000040$. The global comparison leaves the specific benefit for rare categories unresolved.
+
+The first two exposure coefficients of E7 were positive for all seeds. In a deterministic 1\% training sample, 14.88\% of evaluable logged actions shared a root with the previous item, versus 7.72\% of sampled alternatives. Exposure can therefore help distinguish the action favored by the historical logging process. A separate probe removed the direct exposure term from E7 at selection time, keeping the fitted weights. Simulated repetition with history fell to 14.22\%, while next-item NDCG@10 fell 0.53\% below E2. This intervention helps explain the decision mechanism. We excluded it from the locked test.
+
+\paragraph{What did the time constants learn?}
+An exploratory study at seed 42 trained three additional response heads on the same Big split. V2 obtained a normalized event-level mean squared error of 0.057894, compared with 0.058152 at a fixed 30 seconds and 0.058030 for a category-only head. The 0.445\% reduction relative to the fixed model coexisted with worse prediction for topics repeated within 60 seconds. Across 22,626,807 active state--category pairs, differences between categories accounted for 99.9617\% of bounded log-time variance. Differences between profiles within category accounted for 0.0204\% and changes within a profile and category for 0.0179\%. These estimates describe model output. They provide little evidence of useful individual adaptation. The locked E7 policy uses its original head throughout.
+
+\section{Final results on Small}
+All 16,548 sessions reached twenty decisions, yielding 330,960 selections. An independent trace audit verified mask membership, absence of reselection, consistency of observed returns and per-profile metrics. Reconstructing the two primary contrasts and adjusted intervals from the traces agreed with the aggregate within $10^{-12}$.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Primary results on the common support. Differences and bounds are in raw units. Relative changes use the matched E2 mean.}
+\medskip
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrrr}\toprule
+Metric & Profiles & E2 & E7 & Difference & Low & High & Rel. (\%)\\\midrule
+\PrimaryRows
+\bottomrule\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]\centering\small
+\EffectPlot
+\caption{E7 minus E2 in thousandths of each endpoint. The vertical line denotes zero. Points are paired profile means and whiskers are adjusted 97.5\% intervals. The two endpoints have different meanings. Their magnitudes do not specify an exchange rate.}
+\end{figure}
+
+The two adjusted intervals fall on opposite sides of zero. The relative watch gain is small at 0.358\%. ILD declines by 1.265\% relative to E2. The locked rule therefore yields a trade-off. Each seed gives the same directions, although the magnitudes vary. At seed 73 the diversity difference is less than one third of its magnitude at seed 101.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Paired differences by training seed. SD is the sample standard deviation across seeds.}
+\medskip
+\begin{tabular}{lrrrr}\toprule
+Metric & 42 & 73 & 101 & SD\\\midrule
+\SeedRows
+\bottomrule\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Descriptive Small results. R1--R3 denote adjacent overlap in percent at each taxonomy depth. Coverage is the mean percentage of the 918 eligible videos selected at least once per seed across profiles.}
+\medskip
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrrr}\toprule
+Policy & Watch & Normalized & ILD & R1 & R2 & R3 & Coverage\\\midrule
+\SmallRows
+\bottomrule\end{tabular}
+\end{table}
+
+The four-policy comparison puts the primary contrast in perspective. Greedy achieved the highest mean raw and normalized watch and the lowest ILD. Popularity achieved the highest ILD and coverage. A raw ratio of 1.10505 is possible when playback exceeds nominal duration. E7 increased the normalized ratio over E2 by 0.000575 (descriptive 95\% interval 0.000251 to 0.000933). The raw result is sensitive to the upper tail, while the normalized result depends on duration buckets and clipping.
+
+The proportion of adjacent videos sharing a root rose by 10.48 percentage points for E7 (95\% interval 10.20 to 10.75). Mean root entropy decreased by 0.0591 bits. At depth three, support differs across policies because some adjacent paths are incomplete. E2 and E7 have 1,282 and 1,310 evaluable profiles respectively. Their matched difference is 12.45 points on 1,260 profiles. No session repeats a video, by construction. Topic repetition and exact item duplication are distinct.
+
+The mean of within-session median scoring times was 3.68 ms for E2 and 4.23 ms for E7. Local execution used an Intel Core i5-1135G7, Python 3.11.0 and PyTorch 2.10.0 CPU. Three single-thread seed jobs overlapped. Disk reads for outcome retrieval and browser latency are outside these scoring times. They should be interpreted as workload-specific measurements.
+
+\section{Discussion}
+\subsection{Comparison with published results}
+The common question is whether a better decision model also broadens consumption. The studies below define success differently. We compare changes against each study's own reference. Pooling the scores would conflate effects of the model, the population, the candidate sets and the response mechanism.
+
+\paragraph{Temporal adaptation and ranking.}
+Yan reports a mean 4.7\% improvement in NDCG@10 over RLUR across three datasets using five seeds \cite{yan}. Our relative improvement is 0.94\% over E2 on Big validation. Both studies report positive ranking changes. In our case the target is a logged item among 128 choices and the time constant affects past exposure. Yan adapts future discounting and also estimates retention. Our watch ratio cannot establish a retention effect.
+
+\paragraph{Diversity and repeated exposure.}
+Di reports ILD of 0.72 for a DQN agent, versus 0.65 for matrix factorization and 0.61 for a supervised DNN in a KuaiRec simulator \cite{di}. In our replay, E7 reduces ILD from 0.8594 to 0.8485 against a conservative control. The direction differs. Our measure uses Jaccard distance over taxonomy roots on twenty distinct selections, so the absolute values cannot rank the systems against one another. Li et al.\ observe concentration and limited coverage in KuaiRecV2-Small and examine diversity across token positions \cite{v2}. Our coverage of 89.83\% for E7 is possible even with substantial adjacent repetition because the denominator consists of just 918 eligible videos and availability varies by profile.
+
+\paragraph{Fatigue and satisfaction.}
+FRec reports increased category breadth and lower concentration in an online experiment using a six-video window \cite{frec}. We observe 10.48 percentage points more adjacent root overlap than E2 in replay. These findings motivate measuring both local and whole-list variety. CIRS obtains higher cumulative satisfaction in KuaiEnv under modeled exit behavior \cite{cirs}. Our sessions end after twenty actions regardless of response. We cannot infer whether a viewer would have continued, even when historical watch is higher. An online study would need consent, an explicit stopping rule and an outcome independent of the model's definition of fatigue.
+
+\subsection{Limits of inference}
+The development diagnostics and final replay agree about the direction of repetition. Their magnitudes have different denominators. The contextual simulator predicts successive responses from a common judge on a 128-item panel. The historical replay starts empty, uses fewer candidates and attaches each response to a particular pair. Neither design identifies how a person would have responded to the policy-generated ordering. In particular, the popularity reference can exhibit broad coverage because available items differ across profiles and every policy must fill twenty slots.
+
+A larger raw ratio does not establish a practically important change in satisfaction. Historical exposure, viewing duration and interest can be confounded. The response head imposes a monotone loss on repeated exposure. Using its estimated penalty in a reward already based on watch can count a response twice. Conditional bootstrap intervals summarize profile variation for a fixed set of fitted policies. They omit additional training variance, uncertainty from shared items, and uncertainty about the behavioral model. Three seeds give limited evidence on generalization.
+
+\section{Implementation and reproducibility}
+The RecLab AI application uses PyTorch for training and inference, Parquet and DuckDB for analytical data, and a FastAPI service with PostgreSQL for interactive sessions. A worker advances contextual simulations. The React client can revisit stored decisions and display their original alternative scores without fitting a model. Separate evaluation and simulation views reduce the risk of mistaking a predicted response for a recorded one.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=.92\linewidth]{figures/exposure.png}
+\caption{RecLab AI explanation view in French. We selected a 60-second time constant and a 60-second delay for a single unit of exposure. The remaining fraction is 36.79\%. The dashed curve retains the reference time scale of the selected level. This interaction illustrates decay before aggregation and leaves the decision unchanged.}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=.96\linewidth]{figures/comparison.png}
+\caption{The results view reads the verified Small aggregate. The watch interval lies to the right of zero and the diversity interval to the left. The panels use separate scales. The expandable section shows the three seed contrasts. The JSON download contains aggregate measures only.}
+\end{figure}
+
+\paragraph{Research and demonstration modes.}
+The archived protocol has SHA-256 prefix \texttt{7253ab471dd4c20f}. The aggregate has prefix \texttt{bcb07357ec5e90a2}. The accompanying scripts verify the original exports and generate the tables and effect plot. Only the final aggregate is enabled in the presentation service. Live sessions use separately licensed clips. Users can end and delete their sessions. These events are excluded from the study.
+
+\noindent\textbf{Project repository}\quad\url{https://github.com/EZZHAR-Mohammed/RS}
+
+\section{Conclusion and future work}
+Modeling exposure slightly improved the retrieval of recorded actions and the mean raw watch ratio of selected videos. It also reduced thematic diversity and increased consecutive repetition. The most actionable finding is the different role of exposure in watch prediction and value learning. A future experiment could constrain the direct exposure coefficients and compare against a diversity-only policy under an independently specified evaluation. Such a study needs a fresh holdout. The present evidence leaves individualized recovery, rare-category benefits and perceived fatigue open.
+
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}

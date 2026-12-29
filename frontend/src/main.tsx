@@ -31,7 +31,9 @@ function Workspace(){
   useEffect(()=>{
     document.title=(route?.[1]??'Laboratoire')+' · RecLab AI'
     setOpen(false)
-    window.scrollTo(0,0)
+    const anchor=location.hash==='#suivi'?document.getElementById('suivi'):null
+    if(anchor)anchor.scrollIntoView({block:'start'})
+    else window.scrollTo(0,0)
   },[location,route])
   useEffect(()=>{
     const close=(e:KeyboardEvent)=>{if(e.key==='Escape')setOpen(false)}

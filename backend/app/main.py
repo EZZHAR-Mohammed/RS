@@ -12,7 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException
 
 from . import artifacts, dataset, jobs, live, replay, simulation
-from .config import DATA, MODE, ORIGINS, REAL, engine
+from .config import DATA, FINAL_REPORT, MODE, ORIGINS, REAL, engine
 
 
 @asynccontextmanager
@@ -87,6 +87,8 @@ def health():
         "mode": MODE,
         "replay": not REAL or panel is not None,
         "replay_contract": panel[0] if panel else None,
+        "final_report": FINAL_REPORT,
+        "contextual_reports": REAL,
         "worker": worker,
         "dataset_ready": (DATA / "split_manifest.json").exists(),
         "database": "postgresql",

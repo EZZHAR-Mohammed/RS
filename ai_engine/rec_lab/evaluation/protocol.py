@@ -41,29 +41,112 @@ def eligible(data: Path, horizon: int, cap: int) -> dict[int, tuple[int, ...]]:
     return {uid: tuple(sorted(ids[:cap])) for uid, ids in groups.items() if len(ids) >= horizon}
 
 
-def panel_summary(data: Path) -> tuple[dict, dict]:
+def replay_rules() -> dict:
     rules = config("replay")
     cfg = config("evaluation")
-    if any(cfg[k] != rules[k] for k in ("horizon", "catalogue", "seeds")):
+    if (
+        any(cfg[k] != rules[k] for k in ("horizon", "catalogue", "seeds"))
+        or rules["models"] != ["E2", "E7"]
+        or rules["mask"] != "train_items_after_big_validation"
+        or cfg["seeds"] != [42, 73, 101]
+        or (cfg["horizon"], cfg["catalogue"], cfg["gap_seconds"], cfg["bootstrap"]) != (20, 128, 2, 1000)
+    ):
         raise ValueError("Paramètres du replay incompatibles")
+    return rules
+
+
+def review_plan() -> dict:
+    """Check only Big, local metadata and the six selected weights. No Small access or writes."""
+    rules = replay_rules()
+    data = root(True)
+    split = read(data / "split_manifest.json")
+    report = folder(rules["validation"], "exports") / "manifest.json"
+    if digest(report) != rules["validation_sha256"] or split["val_end"] != rules["after_ts"]:
+        raise ValueError("Export Big ou fin de validation différents du plan de replay")
+    manifest = read(report)
+    p = manifest["protocol"]
+    runs = {
+        f"colab-full-{model}-{seed}": (model, seed)
+        for seed in rules["seeds"]
+        for model in rules["models"]
+    }
+    if (
+        (manifest["mode"], manifest["split"], manifest["reference"]) != ("real", "val", "E2")
+        or p["seeds"] != rules["seeds"]
+        or p["models"] != ["E2", "E7", "Greedy", "Popularity"]
+        or set(manifest["checkpoints"]) != set(runs)
+        or fingerprint(p) != manifest["protocol_hash"]
+        or p["evaluator"] != digest(Path(__file__).with_name("validation.py"))
+        or p["metrics"] != digest(Path(__file__).with_name("metrics.py"))
+        or p["split_hash"] != digest(data / "split_manifest.json")
+        or p["feature_hash"] != digest(data / "feature_manifest.json")
+        or any(p[k + "_n"] != split["split"][k]["n"] for k in ("train", "val"))
+    ):
+        raise ValueError("Validation Big incompatible avec les politiques de replay")
+    for rid, pair in runs.items():
+        directory = folder(rid)
+        meta = read(directory / "manifest.json")
+        if (
+            (meta["model"], meta["seed"]) != pair
+            or (meta["mode"], meta["run_id"]) != ("real", rid)
+            or meta["criterion"] != "min val loss per stage"
+            or not meta["config"].get("stream")
+            or meta["config_hash"] != fingerprint(meta["config"])
+            or meta["config_hash"] != p["config_hashes"][meta["model"]]
+            or any(
+                meta[k] != p[k] for k in ("code_hash", "split_hash", "feature_hash", "train_n", "val_n")
+            )
+            or meta["best_sha256"] != manifest["checkpoints"][rid]
+            or digest(directory / "checkpoint_best.pt") != meta["best_sha256"]
+        ):
+            raise ValueError(f"Poids ou manifeste hors plan de replay pour {rid}")
+    return dict(
+        validation=rules["validation"],
+        validation_sha256=rules["validation_sha256"],
+        checkpoints=manifest["checkpoints"],
+        protocol_document_sha256=digest(DOC),
+        frozen_file_present=(data / "frozen.json").is_file(),
+        expected_profiles=rules["expected_profiles"],
+        expected_pairs=rules["expected_pairs"],
+        small_checked=False,
+    )
+
+
+def panel_summary(data: Path) -> tuple[dict, dict]:
+    rules = replay_rules()
+    if read(data / "split_manifest.json")["val_end"] != rules["after_ts"]:
+        raise ValueError("Fin de validation incompatible avec le masque")
     mask = eligible(data, rules["horizon"], rules["catalogue"])
-    if len(mask) != rules["expected_profiles"]:
-        raise ValueError("Nombre de profils incompatible avec le protocole")
     sizes = list(map(len, mask.values()))
-    return mask, dict(
+    observed = dict(
         profiles=len(mask),
         pairs=sum(sizes),
-        minimum=min(sizes),
-        maximum=max(sizes),
+        minimum=min(sizes, default=0),
+        maximum=max(sizes, default=0),
         mask_sha256=fingerprint(mask),
-        rules=rules,
     )
+    if any(v != rules["expected_" + k] for k, v in observed.items()):
+        raise ValueError("Effectifs ou empreinte du masque incompatibles avec le protocole")
+    return mask, dict(**observed, rules=rules)
 
 
 def contract(data: Path, summary: dict) -> dict:
     here = Path(__file__).resolve().parent
-    sources = [here / name for name in ("protocol.py", "compare.py", "metrics.py", "validation.py")]
+    sources = [
+        here / name
+        for name in ("protocol.py", "compare.py", "metrics.py", "validation.py", "replay_summary.py")
+    ]
     sources += [here.parent / "bridge.py", here.parent / "simulator" / "environment.py"]
+    sources += [
+        here.parent / name
+        for name in (
+            "data/batches.py",
+            "training/engine.py",
+            "models/encoder.py",
+            "models/saturation.py",
+            "models/cql.py",
+        )
+    ]
     return dict(
         version=1,
         split_hash=digest(data / "split_manifest.json"),
@@ -84,6 +167,9 @@ def freeze(runs: list[str], validation: str) -> None:
     target = data / "frozen.json"
     if target.exists():
         raise FileExistsError("Protocole déjà gelé")
+    plan_inputs = review_plan()
+    if validation != plan_inputs["validation"] or sorted(runs) != sorted(plan_inputs["checkpoints"]):
+        raise ValueError("Seuls les six checkpoints de la validation Big prévue sont admissibles")
     _, summary = panel_summary(data)
     cfg = summary["rules"]
     meta = [engine(True, r)[1] for r in runs]

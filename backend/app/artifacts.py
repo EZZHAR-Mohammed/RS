@@ -12,10 +12,12 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 
 from ai_engine.rec_lab.baselines.report import verified
+from ai_engine.rec_lab.evaluation.context_contract import protocol_hash
 
-from .config import ART, DATA, ID_PATTERN, MODE, safe_file
+from .config import ART, DATA, FINAL_REPORT, ID_PATTERN, MODE, REPLAY, safe_file
 
 router = APIRouter()
+ABLATIONS = ("E2", "E3", "E6", "E7", "E8")
 
 
 def read(path: Path):
@@ -51,6 +53,21 @@ def manifest(run_id: str) -> dict:
         != hashlib.sha256(json.dumps(info["config"], sort_keys=True).encode()).hexdigest()
     ):
         raise ValueError("Checkpoint incompatible")
+    if run_id.startswith("colab-full-"):
+        source = safe_file(ART, "runs", run_id, "manifest.colab.json")
+        origin = info["origin"]
+        old = read(source)
+        keys = ("data_hash", "feature_hash", "split_hash")
+        if (
+            origin["provider"] != "Colab"
+            or origin["original_manifest_sha256"] != checksum(source)
+            or origin["training_hashes"] != {k: old[k] for k in keys}
+            or info != dict(old, **{k: info[k] for k in keys}, origin=origin)
+            or info["model"] not in ABLATIONS
+            or info["seed"] not in (42, 73, 101)
+            or run_id != f"colab-full-{info['model']}-{info['seed']}"
+        ):
+            raise ValueError("Provenance Colab incompatible")
     return info
 
 
@@ -74,12 +91,24 @@ def list_models() -> list[dict]:
             summary = {
                 k: info.get(k) for k in ("model", "mode", "parameters", "seed", "seconds", "version")
             }
-            out.append({**summary, "id": info["run_id"], "status": "trained", "ready": True})
+            out.append(
+                {
+                    **summary,
+                    "id": info["run_id"],
+                    "status": "trained",
+                    "ready": True,
+                    "provider": info.get("origin", {}).get("provider"),
+                    "hardware": info.get("hardware"),
+                    "train_n": info["train_n"],
+                    "val_n": info["val_n"],
+                }
+            )
         except (KeyError, TypeError, ValueError, OSError):
             continue
     if len(out) > 1:
-        base = next((m for m in out[1:] if m["model"] == "E2"), out[1])
-        out.append({**base, "id": "greedy:" + base["id"], "model": "Greedy"})
+        bases = [m for m in out[1:] if m["model"] == "E2"]
+        for base in bases or [out[1]]:
+            out.append({**base, "id": "greedy:" + base["id"], "model": "Greedy"})
     return out
 
 
@@ -149,9 +178,21 @@ def readiness():
                 or any(manifest(j["run_id"])["best_sha256"] != j["checkpoint"] for j in report["judges"])
             ):
                 continue
+            catalogue = None
+            supplement = safe_file(ART, "diagnostics", path.parent.name, "catalogue.json")
+            if supplement.is_file():
+                extra = read(supplement)
+                if (
+                    extra["source"] == checksum(path)
+                    and extra["mode"] == MODE
+                    and extra["split"] == "val"
+                    and extra["diagnostic"] == "posthoc_train_catalogue"
+                ):
+                    catalogue = extra["metrics"]
             output.append(
                 dict(
                     id=path.parent.name,
+                    catalogue=catalogue,
                     coverage=report["coverage"],
                     judges=[
                         {k: j[k] for k in ("run_id", "seed", "train_n", "val_n", "by_event", "macro_mae")}
@@ -164,7 +205,7 @@ def readiness():
     return output
 
 
-def evaluation_rows(export_id: str) -> list[dict]:
+def evaluation_rows(export_id: str, *, summary_source: bool = False) -> list[dict]:
     if not ID_PATTERN.fullmatch(export_id):
         return []
     try:
@@ -173,6 +214,19 @@ def evaluation_rows(export_id: str) -> list[dict]:
             return []
         simulator = meta["simulator"]
         split = {"static_replay": "small_eval", "next_item": "val"}[simulator]
+        if simulator == "static_replay" and MODE == "real":
+            if not REPLAY and not (FINAL_REPORT and summary_source):
+                return []
+            if meta["protocol_hash"] != checksum(DATA / "frozen.json"):
+                return []
+            from ai_engine.rec_lab.evaluation.protocol import checked
+
+            lock, _ = checked()
+            if (
+                meta["support"] != lock["support"]
+                or meta["reference"] != lock["paired"][str(meta["seed"])]["E2"]
+            ):
+                return []
         files = meta["checksums"]
         if simulator == "next_item":
             protocol = meta["protocol"]
@@ -262,6 +316,134 @@ def compare():
     ]
 
 
+def contextual_report(name: str) -> dict:
+    """Serve only checked aggregates. No private profile or trajectory leaves the store."""
+    if MODE != "real" or not ID_PATTERN.fullmatch(name):
+        raise ValueError("Rapport contextuel indisponible")
+    path = safe_file(ART, "contextual", name)
+    index = safe_file(path, "manifest.json")
+    manifest_data = read(index)
+    summary = read(safe_file(path, "summary", "manifest.json"))
+    protocol = read(safe_file(path, "protocol.json"))
+    metrics = safe_file(path, "summary", "aggregate.json")
+    signature = protocol_hash(protocol)
+    if (
+        signature != manifest_data["protocol_hash"]
+        or protocol["mode"] != MODE
+        or protocol["simulator"] != "contextual"
+        or protocol["feedback"] != "predicted"
+        or protocol["reference"] != "E2"
+        or protocol["seeds"] != [42, 73, 101]
+        or protocol["scenarios"] != ["cold", "warm"]
+        or protocol["policies"] not in (["E2", "E7", "Greedy", "Popularity"], list(ABLATIONS))
+        or protocol["split_hash"] != checksum(DATA / "split_manifest.json")
+        or protocol["feature_hash"] != checksum(DATA / "feature_manifest.json")
+        or summary["source"] != checksum(index)
+        or summary["checksums"]["aggregate.json"] != checksum(metrics)
+    ):
+        raise ValueError("Synthèse contextuelle incompatible")
+    ablations = protocol["policies"] == list(ABLATIONS)
+    expected_files = {"profiles.npz", "protocol.json"}
+    weights = {}
+    for seed in protocol["seeds"]:
+        pair = protocol["pairs"][str(seed)]
+        for model in (ABLATIONS if ablations else ("E2", "E7")):
+            meta = manifest(pair[model])
+            if meta["seed"] != seed or meta["model"] != model:
+                raise ValueError("Paire contextuelle incorrecte")
+            weights[pair[model]] = meta["best_sha256"]
+        for scenario in protocol["scenarios"]:
+            expected_files.update(f"{seed}-{scenario}-{k}.npz" for k in protocol["policies"])
+    checks = manifest_data["checksums"]
+    if (
+        weights != protocol["checkpoints"]
+        or expected_files != checks.keys()
+        or any(checksum(safe_file(path, key)) != checks[key] for key in expected_files)
+    ):
+        raise ValueError("Traces ou modèles incompatibles")
+    report = read(metrics)
+    if ablations:
+        if (
+            protocol["diagnostic"] != "E7 F, same seed"
+            or protocol["judge"] != "E2 of matching seed"
+            or protocol["inherited"] != ["E2", "E7"]
+            or report["decisions"] != protocol["users"] * protocol["horizon"] * 3 * 2 * len(ABLATIONS)
+            or report["new_decisions"] != protocol["users"] * protocol["horizon"] * 3 * 2 * 3
+            or {(x["model"], x["scenario"]) for x in report["metrics"]}
+            != {(k,a) for k in ABLATIONS for a in protocol["scenarios"]}
+        ):
+            raise ValueError("Campagne d’ablations incomplète")
+    if report["protocol_hash"] != signature or any(
+        report[k] != protocol[k] for k in ("mode", "simulator", "feedback", "users", "horizon", "seeds")
+    ):
+        raise ValueError("Mesures contextuelles incompatibles")
+    return dict(report, export_id=name)
+
+
+@router.get("/evaluation/contextual")
+def contextual_reports() -> list[dict]:
+    if MODE != "real":
+        return []
+    output = []
+    for file in sorted((ART / "contextual").glob("*/summary/manifest.json")):
+        try:
+            output.append(contextual_report(file.parents[1].name))
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            continue
+    return output
+
+
+@router.get("/evaluation/replay")
+def replay_summaries():
+    """No replay summaries before a matching freeze and explicit opt-in."""
+    if MODE != "real" or not (REPLAY or FINAL_REPORT):
+        return []
+    from ai_engine.rec_lab.evaluation import replay_summary
+
+    reports = []
+    for path in sorted((ART / "replays").glob("*/manifest.json")):
+        try:
+            name = path.parent.name
+            if not REPLAY and name != "small-v04":
+                continue
+            if not ID_PATTERN.fullmatch(name):
+                continue
+            meta = read(safe_file(ART, "replays", name, "manifest.json"))
+            file = safe_file(ART, "replays", name, "aggregate.json")
+            if (
+                meta["protocol_hash"] != checksum(DATA / "frozen.json")
+                or meta["checksum"] != checksum(file)
+                or meta["aggregator"] != checksum(Path(replay_summary.__file__))
+                or len(meta["source_hashes"]) != 3
+            ):
+                continue
+            seeds = set()
+            for key, value in meta["source_hashes"].items():
+                src = safe_file(ART, "exports", key, "manifest.json")
+                if not ID_PATTERN.fullmatch(key) or checksum(src) != value or not evaluation_rows(
+                    key, summary_source=True
+                ):
+                    raise ValueError("Export invalide")
+                source = read(src)
+                if (
+                    source["protocol_hash"] != meta["protocol_hash"]
+                    or source["simulator"] != "static_replay"
+                ):
+                    raise ValueError("Replay incompatible")
+                seeds.add(source["seed"])
+            report = read(file)
+            if (
+                report["protocol_hash"] == meta["protocol_hash"]
+                and report["mode"] == MODE
+                and report["split"] == "small_eval"
+                and sorted(seeds) == report["seed_order"] == [42, 73, 101]
+            ):
+                reports.append(dict(export_id=name, **report))
+        except (KeyError, ValueError, OSError, TypeError, AttributeError):
+            continue
+    return reports
+
+
 @router.get("/evaluation/aggregates")
 def aggregates():
     """User-paired Big validation summaries, kept separate from replay results."""
@@ -273,8 +455,12 @@ def aggregates():
             continue
         meta = read(safe_file(ART, "exports", eid, "manifest.json"))
         protocol = meta["protocol"]
+        extra = {}
+        if protocol.get("scope") == "ranking_only" and "validation.json" in meta["checksums"]:
+            extra["contrasts"] = read(safe_file(ART, "exports", eid, "validation.json"))["contrasts"]["all"]
         summaries.append(
             {
+                **extra,
                 "export_id": eid,
                 "mode": MODE,
                 "protocol_hash": meta["protocol_hash"],

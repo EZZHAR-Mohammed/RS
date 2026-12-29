@@ -8,6 +8,11 @@ import type { Nullable } from './api'
 
 ec.use([BarChart, LineChart, ScatterChart, GridComponent, LegendComponent, TooltipComponent, AriaComponent, ToolboxComponent, SVGRenderer])
 
+export function axisLabel(value:string|number){
+  if(typeof value==='string'&&!/^-?\d+(\.\d+)?$/.test(value))return value
+  return Number(value).toLocaleString('fr-FR',{maximumFractionDigits:5})
+}
+
 type Curve={name:string; data:Nullable[] | number[][]}
 interface Props {label:string; x:(number|string)[]; series:Curve[]; kind?:'bar'|'line'|'scatter'; height?:number; xUnit?:string}
 export default function Chart({label,x,series,kind='line',height=205,xUnit=''}:Props){
@@ -28,8 +33,8 @@ export default function Chart({label,x,series,kind='line',height=205,xUnit=''}:P
       legend:{show:legend,type:'scroll',left:2,right:35,top:0,textStyle:style,itemHeight:8,itemWidth:12},
       toolbox:{top:-2,right:0,feature:{saveAsImage:{name:label,title:'Exporter SVG',type:'svg',backgroundColor:'#111b30'}},iconStyle:{borderColor:'#b8c7e7'}},
       tooltip:{trigger:kind==='scatter'?'item':'axis',renderMode:'richText',confine:true,backgroundColor:'#0a1120',borderColor:'#343e5d',textStyle:{color:'#f5f7ff'}},
-      xAxis:{...axis,type:kind==='scatter'?'value':'category',data:x,axisLabel:{...style,hideOverlap:true,formatter:'{value}'+xUnit},boundaryGap:kind==='bar'},
-      yAxis:{...axis,type:'value',scale:kind==='scatter'},
+      xAxis:{...axis,type:kind==='scatter'?'value':'category',data:x,axisLabel:{...style,hideOverlap:true,formatter:(v:number|string)=>axisLabel(v)+xUnit},boundaryGap:kind==='bar'},
+      yAxis:{...axis,type:'value',axisLabel:{...style,formatter:axisLabel},scale:kind==='scatter'},
       series:series.map(s=>({...s,type:kind,showSymbol:x.length<18,symbolSize:kind==='scatter'?12:6,barMaxWidth:46,
         itemStyle:{borderRadius:[4,4,0,0]},areaStyle:kind==='line'&&!legend?{opacity:.12}:undefined,
       })),

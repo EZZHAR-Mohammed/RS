@@ -19,10 +19,14 @@ def main() -> None:
             "train",
             "validate",
             "readiness",
+            "review-replay",
             "panel",
             "inspect",
             "freeze",
             "evaluate",
+            "summarize-replay",
+            "contextual",
+            "summarize-contextual",
         ],
     )
     p.add_argument("--real", action="store_true")
@@ -33,10 +37,39 @@ def main() -> None:
     p.add_argument("--preset", choices=["smoke", "ahsa_cql", "full"])
     p.add_argument("--runs", nargs="+", default=["demo-cql", "demo-ahsa"])
     p.add_argument("--output", default="demo")
+    p.add_argument("--exports", nargs=3, help="Trois exports de replay sur le même protocole gelé")
     p.add_argument(
         "--validation", help="Identifiant de l’export de validation complet requis pour le gel"
     )
     args = p.parse_args()
+    if args.command == "review-replay":
+        import json
+
+        from .evaluation.protocol import review_plan
+
+        if not args.real:
+            p.error("Le contrôle du plan de replay exige --real")
+        print(json.dumps(review_plan(), ensure_ascii=False, indent=2))
+        return
+    if args.command == "summarize-contextual":
+        if not args.real or args.output == "demo":
+            p.error("Préciser --real et l’identifiant contextuel --output")
+        from .common import folder
+        from .evaluation.context_summary import aggregate
+
+        aggregate(folder(args.output, "contextual"))
+    if args.command == "contextual":
+        if not args.real or len(args.runs) != 6 or args.output == "demo":
+            p.error("Préciser --real, les six modèles --runs et un identifiant --output")
+        from .evaluation.contextual import run
+
+        run(args.runs, args.output)
+    if args.command == "summarize-replay":
+        if not args.real or not args.exports:
+            p.error("Synthèse après gel uniquement, préciser --real et --exports")
+        from .evaluation.replay_summary import export_replay
+
+        export_replay(args.exports, args.output)
     if args.command == "inspect":
         from .evaluation.forward import record
 

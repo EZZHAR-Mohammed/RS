@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AHSA-CQL · Soutenance RecLab AI</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#111d39;--mint:#00685d;--purple:#5843c1;--paper:#f6f7fb;--grey:#475a74}
+body{margin:0;font:1.9vw/1.38 "Segoe UI",Arial,sans-serif;color:var(--ink);background:#090f20;font-variant-numeric:tabular-nums}
+section{position:relative;display:none;width:100vw;height:56.25vw;overflow:hidden;padding:4.2vw 6vw;background:var(--paper)}
+section.current{display:block}
+footer, .tag{font-size:1.25vw;letter-spacing:.1em;font-weight:650;text-transform:uppercase}
+footer{position:absolute;bottom:2.45vw;left:6vw;right:6vw;display:flex;justify-content:space-between;color:var(--grey);padding-top:.85vw;border-top:.09vw solid #c2cbda}
+.tag{color:var(--mint);display:flex;align-items:center;gap:1vw}
+.tag:before{content:"";width:.95vw;height:.95vw;background:currentColor;transform:rotate(45deg)}
+h1,h2,h3,p{margin:0}
+h1,h2{letter-spacing:-.042em;line-height:1.1;font-weight:700;margin:1.6vw 0 2.8vw}
+h1{font-size:5.2vw;max-width:83vw}
+h2{font-size:3.7vw}
+h3{font-size:2.2vw;line-height:1.22;margin-bottom:1.2vw}
+p{margin-bottom:1.4vw}
+.split,.trio{display:grid;gap:2vw;grid-template-columns:repeat(2,1fr);margin:1.6vw 0 2vw}
+.trio{grid-template-columns:repeat(3,1fr)}
+.box{padding:2.1vw;background:white;border-radius:1.05vw;border:.1vw solid #e0e4f0;border-top:.44vw solid var(--purple)}
+.box:nth-child(even){border-top-color:var(--mint)}
+.box p:last-child{margin-bottom:0}
+.val{display:block;font-size:4.25vw;line-height:1.18;font-weight:700;letter-spacing:-.05em;margin:.3vw 0 .85vw;color:var(--purple)}
+.box:nth-child(even) .val{color:var(--mint)}
+.note{color:var(--grey);font-size:1.49vw}
+.lead{font-size:2.3vw;max-width:81vw;line-height:1.42}
+.dark{background:#101b35;color:white}
+.dark .tag,.dark strong{color:#65e6ca}
+.dark .note,.dark footer{color:#c2cde3}
+.dark footer{border-color:#374567}
+.dark .box{background:#1a2947;border-color:#273958;border-top-color:#a49cff}
+.dark .box:nth-child(even){border-top-color:#65e6ca}
+.dark .val{color:#b8afff}
+.dark .box:nth-child(even) .val{color:#65e6ca}
+table{width:100%;border-collapse:collapse;margin-bottom:2.5vw}
+td,th{text-align:right;border-bottom:.1vw solid #c0cbdf;padding:.97vw 1.1vw}
+th{color:var(--grey);font-size:1.55vw;font-weight:600}
+td:first-child,th:first-child{text-align:left}
+td:first-child{font-weight:600}
+td strong{color:var(--mint)}
+tr.focus{background:#e3e5f8}
+.math{color:#acecdd;font-family:Cambria,serif;font-size:2.6vw;margin-bottom:1.2vw}
+.bar{display:flex;align-items:center;gap:1vw;margin:1vw 0;font-size:1.7vw}
+.bar span{min-width:9vw}
+.bar i{width:calc(var(--n)*.54vw);background:var(--purple);height:1.05vw;border-radius:2vw}
+.bar:last-child i{background:var(--mint)}
+nav{display:flex;justify-content:center;gap:12px;position:fixed;bottom:10px;width:100%;opacity:0;transition:opacity .18s}
+nav:hover,nav:focus-within{opacity:1}
+button{background:white;border:1px solid #7994aa;border-radius:8px;font:16px "Segoe UI",Arial;padding:9px 16px;color:#10213b;cursor:pointer}
+@media screen{section{transform-origin:top left}body{overflow:hidden}}
+@page{size:1280px 720px;margin:0}
+@media print{section,section.current{display:block!important;page-break-after:always;transform:none!important;margin:0!important}section:last-of-type{page-break-after:auto}nav{display:none}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+</style>
+<section class="dark">
+<div class="tag">RecLab AI &nbsp; / &nbsp; Master 2 en intelligence artificielle</div>
+<h1>Un meilleur classement donne-t-il des vidéos plus variées&nbsp;?</h1>
+<p class="lead">Nous avons testé <strong>AHSA-CQL</strong>, une méthode qui tient compte des thèmes déjà proposés et du temps écoulé.</p>
+<p><strong>Mohammed EZZHAR &nbsp; · &nbsp; Oussama EZZAHRI</strong></p>
+<p class="note">Faculté des Sciences et Techniques de Marrakech (FSTG) &nbsp; · &nbsp; Université Cadi Ayyad<br>Marrakech, Maroc &nbsp; · &nbsp; 29 décembre 2026</p>
+</section>
+<section>
+<div class="tag">01 &nbsp; / &nbsp; Question de recherche</div>
+<h2>Que signifie la répétition d’un thème&nbsp;?</h2>
+<p class="lead">Un spectateur regarde plusieurs tutoriels de cuisine. Faut-il lui en proposer un autre immédiatement&nbsp;?</p>
+<div class="split">
+<div class="box"><h3>Intérêt persistant</h3><p>Un thème récent peut aider à retrouver la prochaine vidéo regardée dans le journal.</p></div>
+<div class="box"><h3>Exposition accumulée</h3><p>Une nouvelle vidéo proche peut aussi perdre de son intérêt à mesure que les choix se répètent.</p></div>
+</div>
+<p><b>Hypothèse testée</b> &nbsp; Peut-on améliorer à la fois le visionnage historique des vidéos choisies et la diversité d’une session&nbsp;?</p>
+</section>
+<section class="dark">
+<div class="tag">02 &nbsp; / &nbsp; Méthode</div>
+<h2>Deux usages de la même exposition</h2>
+<p>À chaque niveau de la taxonomie, les expositions passées diminuent avec le temps. Après un délai égal à τ, il reste 36,8 % d’une exposition unitaire.</p>
+<div class="split">
+<div class="box"><h3>Prédire le visionnage</h3><div class="math">F = p₀ − p</div><p>La baisse prédite F réduit la récompense d’entraînement. Elle dépend du profil et des thèmes.</p></div>
+<div class="box"><h3>Choisir la prochaine vidéo</h3><div class="math">Q = compatibilité + wᵀ E</div><p>Le critique apprend le poids de chaque niveau. Un poids positif peut favoriser un thème récent.</p></div>
+</div>
+<p class="note">Le modèle estime une baisse prédictive. La fatigue ressentie reste inconnue.</p>
+</section>
+<section>
+<div class="tag">03 &nbsp; / &nbsp; Protocole</div>
+<h2>Trois expériences, trois questions</h2>
+<div class="trio">
+<div class="box"><h3>Validation Big</h3><b class="val">6 884</b><p>profils. Où le modèle classe-t-il la vidéo enregistrée parmi 128 candidates&nbsp;?</p></div>
+<div class="box"><h3>Simulation Big</h3><b class="val">20</b><p>décisions. Quels thèmes reviennent lorsque le simulateur prédit la réponse suivante&nbsp;?</p></div>
+<div class="box"><h3>Test Small</h3><b class="val">1 379</b><p>profils. Quel est le visionnage déjà observé pour les vidéos choisies sur le support commun&nbsp;?</p></div>
+</div>
+<p>Les 15 entraînements sur Big utilisent les mêmes 9 248 492 interactions. Trois graines par variante permettent de comparer les résultats.</p>
+</section>
+<section>
+<div class="tag">04 &nbsp; / &nbsp; Validation exploratoire sur Big</div>
+<h2>Le classement et la diversité divergent</h2>
+<div class="split">
+<div class="box"><h3>Classement de la cible</h3><b class="val">+0,94 %</b><p>Gain relatif de NDCG@10 pour AHSA-CQL face à CQL.</p><p class="note">De 0,111303 à 0,112348.</p></div>
+<div class="box"><h3>Thème répété à la suite</h3>
+<div class="bar"><span>CQL</span><i style="--n:15.19"></i>15,19 %</div>
+<div class="bar"><span>Diversité</span><i style="--n:14.97"></i>14,97 %</div>
+<div class="bar"><span>Sans F</span><i style="--n:34.25"></i>34,25 %</div>
+<div class="bar"><span>AHSA-CQL</span><i style="--n:34.15"></i>34,15 %</div>
+</div></div>
+<p>Le changement principal apparaît quand le critique reçoit l’exposition. La pénalité F compense environ 0,10 point de répétition.</p>
+<p class="note">Simulation avec historique du train. « Diversité » correspond à E3 et « Sans F » à E8.</p>
+</section>
+<section class="dark">
+<div class="tag">05 &nbsp; / &nbsp; Test final Small</div>
+<h2>Un gain de visionnage, moins de diversité</h2>
+<p>Les écarts comparent AHSA-CQL à CQL sur les 1 379 mêmes profils. Les trois graines donnent le même sens pour chaque critère.</p>
+<div class="split">
+<div class="box"><h3>Ratio de visionnage brut</h3><b class="val">+0,358 %</b><p>De 0,931854 à 0,935188</p><p class="note">Écart absolu de +0,003334<br>IC ajusté [+0,001331 à +0,005270]</p></div>
+<div class="box"><h3>Diversité thématique ILD</h3><b class="val">−1,265 %</b><p>De 0,859421 à 0,848550</p><p class="note">Écart absolu de −0,010871<br>IC ajusté [−0,011762 à −0,009996]</p></div>
+</div>
+<p class="note">Critères gelés avant lecture. Intervalles à 97,5 % par bootstrap apparié des profils, 1 000 tirages et correction de Bonferroni. Les variations en pourcentage sont relatives.</p>
+</section>
+<section>
+<div class="tag">06 &nbsp; / &nbsp; Les quatre politiques sur Small</div>
+<h2>Chaque référence éclaire le compromis</h2>
+<table><thead><tr><th>Politique</th><th>Ratio brut ↑</th><th>Diversité ILD ↑</th><th>Thème répété ↓</th></tr></thead>
+<tbody><tr><td>Popularity</td><td>0,91116</td><td><strong>0,88897</strong></td><td><strong>16,50 %</strong></td></tr>
+<tr><td>Greedy</td><td><strong>1,10505</strong></td><td>0,77562</td><td>27,71 %</td></tr>
+<tr><td>CQL</td><td>0,93185</td><td>0,85942</td><td>19,54 %</td></tr>
+<tr class="focus"><td>AHSA-CQL</td><td>0,93519</td><td>0,84855</td><td>30,01 %</td></tr></tbody></table>
+<p>Avec AHSA-CQL, environ trois transitions sur dix reprennent un thème. L’écart apparié avec CQL atteint <b>+10,48 points</b>.</p>
+<p class="note">Une lecture peut durer plus longtemps que la vidéo. L’ILD compare toutes les paires de vidéos renseignées. La répétition concerne deux positions voisines.</p>
+</section>
+<section>
+<div class="tag">07 &nbsp; / &nbsp; Interprétation et limites</div>
+<h2>Jusqu’où vont les preuves&nbsp;?</h2>
+<div class="split">
+<div class="box"><h3>Le temps de récupération</h3><p>Sur Big, la tête exploratoire V2 réduit l’erreur quadratique de 0,445 % face à une durée fixe de 30 secondes.</p><p>La catégorie explique 99,96 % de la variance de log(τ) après bornage.</p></div>
+<div class="box"><h3>Les réponses historiques</h3><p>Les 330 960 sélections utilisent 52 533 paires disponibles. Une paire conserve le même retour dans tous les ordres.</p><p>Le replay ne mesure ni fatigue ressentie ni rétention à long terme.</p></div>
+</div>
+<p class="note">V2 a été étudiée sur une graine et reste distincte de la politique E7 testée. Le bénéfice du partage parent–enfant sur les catégories rares reste à établir.</p>
+</section>
+<section class="dark">
+<div class="tag">08 &nbsp; / &nbsp; Conclusion et démonstration</div>
+<h2>La pénalité de saturation ne suffit pas</h2>
+<p class="lead">Dans notre étude, l’exposition aide à retrouver les choix historiques, mais son poids dans le score Q favorise aussi la répétition.</p>
+<div class="split">
+<div class="box"><h3>À montrer dans RecLab</h3><p>Revoir deux trajectoires, examiner Q et l’exposition avant le choix, puis retrouver les intervalles du test final.</p></div>
+<div class="box"><h3>Pour une nouvelle étude</h3><p>Tester une contrainte sur le poids de l’exposition face à E3 et prévoir un nouvel échantillon indépendant.</p></div>
+</div>
+<p class="note">Les simulations utilisent des prédictions. Le fil vidéo de démonstration reste séparé des données KuaiRec.</p>
+</section>
+<nav aria-label="Diaporama"><button id="prev">← Précédente</button><button id="next">Suivante →</button><button id="full">Plein écran</button></nav>
+<script>
+const pages=[...document.querySelectorAll('section')]
+const prev=document.querySelector('#prev'),next=document.querySelector('#next')
+let i=0
+pages.forEach((s,n)=>{
+  const f=document.createElement('footer')
+  f.innerHTML='<span>RecLab AI &nbsp; · &nbsp; AHSA-CQL</span><span>'+(n+1)+' / '+pages.length+'</span>'
+  s.append(f)
+})
+function fit(){
+ const ratio=Math.min(1,innerHeight*16/9/innerWidth)
+ const margin=(innerWidth*(1-ratio)/2)+'px'
+ const top=(innerHeight-innerWidth*ratio*9/16)/2
+ pages.forEach(s=>{s.style.transform='scale('+ratio+')';s.style.margin=top+'px 0 0 '+margin})
+}
+function show(n){
+ i=Math.max(0,Math.min(n,pages.length-1))
+ pages.forEach((s,k)=>s.classList.toggle('current',i===k))
+ prev.disabled=i===0;next.disabled=i===pages.length-1
+}
+prev.onclick=()=>show(i-1)
+next.onclick=()=>show(i+1)
+document.querySelector('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
+addEventListener('keydown',e=>{
+ if(e.key==='ArrowRight'||(e.key===' '&&e.target===document.body))show(i+1)
+ if(e.key==='ArrowLeft')show(i-1)
+ if(e.key==='Home')show(0)
+ if(e.key==='End')show(pages.length-1)
+})
+addEventListener('resize',fit)
+fit();show(0)
+</script>
+</html>

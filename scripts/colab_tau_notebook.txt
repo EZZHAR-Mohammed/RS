@@ -1,0 +1,197 @@
+markdown
+# RecLab AI · Contrôle de τ sur KuaiRec Big
+### AHSA seule · graine 42 · deux époques · GPU T4
+
+**Exécuter toutes les cellules lance un seul entraînement.** Prévoir environ 21 minutes sur T4 pour la phase AHSA d’après la référence, plus la préparation, les mesures de τ et les sauvegardes. Aucun entraînement CQL. Les quinze références restent intactes et Small reste fermé.
+
+1. Vérifier dans votre Drive privé la présence de `Mon Drive/RecLab/RecLab-Big.zip` et du dossier du premier entraînement `Mon Drive/RecLab/colab-artifacts/runs/colab-full-E7-42/`. Le notebook vérifie le fichier `checkpoint_best.pt` de ce dossier. Si le dossier n’est plus sur Drive, copier uniquement le fichier de référence depuis le PC dans `Mon Drive/RecLab/checkpoint_best.pt`.
+2. Choisir **Exécution → Modifier le type d’exécution → GPU**. Garder les paramètres ci-dessous puis **Exécution → Tout exécuter**. Autoriser le montage de Drive. Pour contrôler seulement les entrées, sélectionner **Vérifier**.
+3. En cas de coupure, rouvrir le notebook et relancer toutes les cellules avec le même environnement. Utiliser une seule session à la fois. Les résultats complets sont vérifiés et réutilisés.
+4. Quand le bilan paraît, récupérer le ZIP dans `Mon Drive/RecLab/tau-v1/exports/`. L’action **Exporter** permet de le récupérer sans GPU.
+
+**Question de recherche.** Les temps appris cessent-ils de se bloquer à 15 secondes si on exclut seulement la base logarithmique de la décroissance AdamW ? L’encodeur et le juge d’origine restent gelés. Une nouvelle tête AHSA est initialisée à la graine 42. La tête historique sert à la comparaison. La réduction du score Q testée sur le pilote local est exclue de cette expérience.
+%%
+code
+# @title 1 · Choisir l’action et les chemins
+import os
+import subprocess
+import sys
+from importlib import metadata
+from pathlib import Path
+
+os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
+import torch
+
+ACTION = "Entraîner" # @param ["Entraîner", "Vérifier", "Exporter"]
+BIG_ZIP = "/content/drive/MyDrive/RecLab/RecLab-Big.zip" # @param {type:"string"}
+POIDS = "" # @param {type:"string"}
+TELECHARGER = False # @param {type:"boolean"}
+# Laisser POIDS vide pour la détection automatique ou indiquer le chemin du checkpoint_best.pt E7-42.
+
+if ACTION not in ("Entraîner", "Vérifier", "Exporter"):
+    raise ValueError("Action inconnue.")
+if ACTION == "Entraîner" and not torch.cuda.is_available():
+    raise RuntimeError("Sélectionner un GPU dans Colab, ou choisir Vérifier ou Exporter sans GPU.")
+packages = {"duckdb": "1.5.6", "PyYAML": "6.0.5", "psutil": "7.2.2"}
+needed = []
+for package, version in packages.items():
+    try:
+        installed = metadata.version(package)
+    except metadata.PackageNotFoundError:
+        installed = None
+    if installed is None or (package == "duckdb" and installed != version):
+        needed.append(f"{package}=={version}")
+if needed:
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", *needed], check=True)
+print(ACTION, "· Python", sys.version.split()[0], "· PyTorch", torch.__version__)
+print("GPU", torch.cuda.get_device_name(0) if torch.cuda.is_available() else "indisponible")
+%%
+markdown
+## Moteur intégré
+
+Les cellules techniques contiennent les 14 sources du moteur de référence, les configurations, les empreintes et le programme dédié à AHSA. Aucune interaction ni aucun poids privé n’est intégré au notebook. L’entraînement s’effectue dans un processus isolé. Les paramètres de la campagne et les partitions sont vérifiés avant utilisation.
+%%
+code
+# @title 2 · Fonctions de vérification { display-mode: "form" }
+import base64
+import hashlib
+import io
+import json
+import shutil
+import tempfile
+import zipfile
+
+
+{{CHECKS}}
+
+def run_tau(action):
+    check_engine(work, ref)
+    if sha(work / "run_tau.py") != worker_sha or sha(work / "reference.json") != ref_sha:
+        raise ValueError("Programme ou référence modifiés. Relancer depuis la cellule 1.")
+    env = dict(os.environ, DATA_ROOT=str(work / "data"), ARTIFACT_ROOT=str(storage),
+               RECLAB_DEVICE="cuda" if action == "fit" else "cpu", PYTHONPATH="",
+               PYTHONUTF8="1", CUBLAS_WORKSPACE_CONFIG=":4096:8")
+    cmd = [sys.executable, "-B", "-u", "run_tau.py", action, str(storage)]
+    proc = subprocess.Popen(cmd, cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, encoding="utf-8", errors="replace")
+    try:
+        for line in proc.stdout:
+            print(line, end="", flush=True)
+        if proc.wait():
+            raise RuntimeError("Calcul arrêté. Consulter le message précédent et conserver les sauvegardes.")
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            proc.wait()
+        proc.stdout.close()
+%%
+code
+# @title 3 · Extraire le programme dans un dossier temporaire { display-mode: "form" }
+packed = base64.b64decode("""
+{{BUNDLE}}
+""")
+if hashlib.sha256(packed).hexdigest() != "{{DIGEST}}":
+    raise ValueError("Notebook altéré. Rouvrir le fichier d’origine.")
+work = Path(tempfile.mkdtemp(prefix="reclab-tau-")).resolve()
+with zipfile.ZipFile(io.BytesIO(packed)) as bundle:
+    for name in bundle.namelist():
+        path = (work / name).resolve()
+        if not path.is_relative_to(work):
+            raise ValueError("Chemin non autorisé")
+        path.parent.mkdir(exist_ok=True, parents=True)
+        with path.open("xb") as dest:
+            dest.write(bundle.read(name))
+ref = read_json(work / "reference.json")
+worker_sha, ref_sha = sha(work / "run_tau.py"), sha(work / "reference.json")
+check_engine(work, ref)
+print("Moteur vérifié", ref["code_hash"])
+print("AHSA · graine 42 · lots de 192 · 48 186 mises à jour par époque")
+if ACTION == "Entraîner" and (str(torch.__version__), torch.version.cuda) != (ref["runtime"]["torch"], ref["runtime"]["cuda"]):
+    print("Versions différentes de la référence historique", ref["runtime"])
+    print("La version effective sera enregistrée. Conserver le même environnement pour toute reprise.")
+# Pour inspecter le programme avant le montage de Drive, retirer le signe # de la ligne suivante.
+# print((work / "run_tau.py").read_text(encoding="utf8"))
+%%
+markdown
+## Contrôle des données et des poids
+
+Les 68 fichiers du ZIP Big doivent couvrir 9 248 492 interactions train et 1 156 061 interactions de validation, sur 32 partitions par groupe. Deux formats de métadonnées sont reconnus. Seule la copie temporaire est éventuellement alignée sur le format historique. Le SHA-256 du checkpoint doit correspondre à celui des poids E7 de la graine 42.
+
+La vérification lit un lot du train et un lot de validation sur CPU. La commande **Exporter** nécessite seulement le dossier des résultats complets sur Drive.
+%%
+code
+# @title 4 · Monter Drive et contrôler les entrées
+from google.colab import drive
+
+checked = None
+drive.mount("/content/drive")
+home = Path("/content/drive/MyDrive/RecLab")
+storage = home / "tau-v1"
+result = storage / "colab-tau-E7-42-v1"
+if ACTION != "Exporter":
+    choices = [Path(POIDS.strip())] if POIDS.strip() else [
+        home / "colab-artifacts/runs/colab-full-E7-42/checkpoint_best.pt",
+        home / "checkpoint_best.pt",
+    ]
+    parent = next((p for p in choices if p.is_file() and p.stat().st_size < 16*1024**2
+                   and sha(p) == ref["parent_sha256"]), None)
+    if parent is None:
+        raise FileNotFoundError("Poids E7-42 absents ou différents. Copier depuis le PC le fichier "
+            "artifacts/runs/colab-full-E7-42/checkpoint_best.pt dans Mon Drive/RecLab/ puis relancer.")
+    shutil.copyfile(parent, work / "parent.pt")
+    print("Poids E7-42 vérifiés", parent)
+    prepare_big(Path(BIG_ZIP), work, ref)
+    run_tau("check")
+    print("Données et référence contrôlées. Le test est exclu.")
+checked = (ACTION, BIG_ZIP, POIDS, work, storage)
+print("Dossier réservé", result)
+%%
+markdown
+## Entraînement et reprise
+
+AdamW conserve une décroissance de 0,01 sauf pour `ahsa.global_log`, où elle vaut zéro. Les autres paramètres reprennent la configuration d’origine. La validation conserve l’époque de perte minimale. Chaque phase affiche sa progression et sauvegarde son état sur Drive toutes les 500 étapes, ainsi qu’à chaque fin de phase.
+
+Une coupure peut faire perdre les étapes depuis la dernière sauvegarde. Pour demander une pause, créer `cancel.flag` dans le dossier du calcul, attendre la sauvegarde, puis retirer ce fichier avant la reprise. Ne pas ouvrir deux sessions simultanées.
+%%
+code
+# @title 5 · Lancer ou reprendre AHSA
+if checked != (ACTION, BIG_ZIP, POIDS, work, storage):
+    raise RuntimeError("Les paramètres ont changé. Reprendre depuis la première cellule.")
+if ACTION == "Entraîner":
+    run_tau("fit")
+else:
+    print("Aucun entraînement demandé.")
+%%
+markdown
+## Bilan et retour sur le PC
+
+Le bilan compare les mêmes états de validation aux deux époques. Les bornes portent sur les catégories distinctes actives des vingt dernières interactions. La médiane est estimée par histogramme logarithmique. La MAE concerne le visionnage normalisé, par événement. Les observations rares et les réexpositions à 60 secondes figurent dans `epochs.json`.
+
+**Récupérer le ZIP complet et son SHA-256.** Déposer le fichier `RecLab-Tau-E7-42-….zip` à la racine du projet RS. Conserver aussi le dossier Drive pour une éventuelle reprise. Ce résultat ne contient aucun nouveau critique CQL et ne suffit pas à conclure sur la diversité.
+%%
+code
+# @title 6 · Comparer les mesures et exporter le ZIP
+if checked != (ACTION, BIG_ZIP, POIDS, work, storage):
+    raise RuntimeError("Reprendre depuis la première cellule.")
+if ACTION == "Vérifier":
+    print("Vérification réussie. Pour lancer le calcul, sélectionner Entraîner et tout réexécuter.")
+else:
+    run_tau("export")
+    meta = read_json(work / "export.json")
+    archive = storage / "exports" / meta["name"]
+    if not archive.is_file() or sha(archive) != meta["sha256"]:
+        raise ValueError("Archive de sortie non vérifiée.")
+    from IPython.display import Markdown, display
+    lines = ["| Époque | Module | À 15 s | À 3 600 s | Médiane estimée | MAE |",
+             "|---|---|---:|---:|---:|---:|"]
+    for row in read_json(result / "epochs.json"):
+        if row["split"] == "val":
+            for key, label in (("reference", "E7 d’origine"), ("corrected", "AHSA modifiée")):
+                r = row[key]
+                lines.append(f"| {row['epoch']} | {label} | {r['floor']:.3%} | {r['ceiling']:.3%} | "
+                             f"{r['q05_median_q95_s'][1]:.2f} s | {r['errors']['all']['mae']:.7f} |")
+    display(Markdown("\n".join(lines)))
+    print("ZIP prêt pour le PC", archive)
+    if TELECHARGER:
+        from google.colab import files
+        files.download(str(archive))

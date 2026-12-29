@@ -5,6 +5,7 @@ import type { Job, Video as Media } from './api'
 import { Empty, JobLine, Load, Metric, PageTitle, Panel } from './ui'
 import Chart from './Chart'
 import { Credits } from './Credits'
+import { StudyBanner } from './StudyBanner'
 
 function Diagram(){
   const columns=[[2,20,38,56,74,92],[10,32,54,76,98],[4,24,44,64,84],[19,51,83],[51]]
@@ -30,6 +31,7 @@ export default function Overview(){
     <PageTitle title="Vue d’ensemble" actions={<Link className="btn primary" to="/simulation"><CirclePlay/>Nouvelle simulation</Link>}>
       {h.data?.mode==='fixture'?'Essais techniques sur données synthétiques · Partie entraînement':h.data?.mode==='real'?'KuaiRec · Partie entraînement':'Laboratoire de recommandation séquentielle'}
     </PageTitle>
+    {h.data?.mode==='real'&&<StudyBanner final={!!h.data.final_report}/>}
     <Load q={stats}>{s=><div className="metrics">
       <Metric label="Interactions" icon={<Layers/>} value={fmt(s.n)} note="Événements retenus"/>
       <Metric label="Utilisateurs" icon={<Users/>} value={fmt(s.users)} note="Profils distincts"/>
@@ -38,9 +40,9 @@ export default function Overview(){
     </div>}</Load>
     <div className="grid-wide">
       <Panel extra="hero">
-        <div className="eyebrow"><Boxes size={16}/>Architecture proposée</div>
+        <div className="eyebrow"><Boxes size={16}/>Modèle de recherche</div>
         <h2>AHSA-CQL</h2>
-        <p>Relier les intérêts à court et long terme à l’exposition passée par thème, puis estimer le retour de chaque vidéo.</p>
+        <p>Comment le temps écoulé depuis la dernière exposition à un thème influence-t-il la recommandation ?</p>
         <Link className="btn" to="/architecture">Explorer le modèle <ArrowRight/></Link>
         <Diagram/>
       </Panel>
@@ -62,8 +64,8 @@ export default function Overview(){
       </Panel>
     </div>
     <Panel title="Modèles enregistrés" tool={<Link className="textlink" to="/results">Résultats <ArrowRight/></Link>}>
-      <Load q={m}>{rows=>rows.length?<div className="actions">{rows.filter(x=>!x.id.startsWith('greedy:')).map(x=><Link key={x.id} className="btn" to={x.id==='popularity'?'/simulation':'/architecture?id='+x.id}>
-        <span className={'dot '+(x.ready?'online':'')}/>{title(x.model)}<small>{x.id.slice(0,14)}</small>
+      <Load q={m}>{rows=>rows.length?<div className="model-catalogue">{rows.filter(x=>!x.id.startsWith('greedy:')).map(x=><Link key={x.id} className="btn" to={x.id==='popularity'?'/simulation':'/architecture?id='+x.id}>
+        <span className={'dot '+(x.ready?'online':'')}/>{title(x.model)}<small>{x.id}</small>
       </Link>)}</div>:<Empty>Aucun modèle enregistré.</Empty>}</Load>
     </Panel>
   </>

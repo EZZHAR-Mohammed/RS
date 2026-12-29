@@ -5,7 +5,34 @@ import pytest
 from fastapi import HTTPException
 
 from ai_engine.rec_lab.evaluation import protocol
-from backend.app import dataset, replay, simulation
+from backend.app import artifacts, dataset, replay, simulation
+
+
+def test_no_real_replay_report_without_opt_in(monkeypatch):
+    monkeypatch.setattr(artifacts, "REPLAY", False)
+    monkeypatch.setattr(artifacts, "MODE", "real")
+    assert artifacts.replay_summaries() == []
+
+
+def test_colab_contextual_judge_is_shared_and_seed_matched():
+    names = ["colab-full-E2-73", "colab-full-E7-73"]
+    ready = [
+        dict(model=m, id=rid, provider="Colab", ready=True, seed=73)
+        for m, rid in zip(("E2", "E7"), names, strict=True)
+    ]
+    assert simulation.contextual_judge(names, 73, ready) == names[0]
+    assert simulation.contextual_judge(["popularity"], 73, ready, "colab") == names[0]
+    assert simulation.contextual_judge(["greedy:" + names[0], names[1]], 73, ready) == names[0]
+    assert simulation.contextual_judge(["pilot-E2-42"], 42, ready) is None
+    extra = [dict(model=k, id=f"colab-full-{k}-73", provider="Colab", ready=True, seed=73)
+             for k in ("E3","E6","E8")]
+    assert simulation.contextual_judge([x["id"] for x in extra], 73, ready+extra) == names[0]
+    with pytest.raises(HTTPException):
+        simulation.contextual_judge(["colab-full-E8-42"], 73, ready+extra)
+    for choices, seed in [(names, 42), ([names[0], "pilot-E7-73"], 73), (["greedy:" + names[1]], 73)]:
+        with pytest.raises(HTTPException) as err:
+            simulation.contextual_judge(choices, seed, ready)
+        assert err.value.status_code == 422
 
 
 @pytest.fixture

@@ -2,8 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 
 export type Nullable = number | null
 export interface ReplayContract { paired:Record<string,{E2:string;E7:string}>; horizon:number }
-export interface Health { status:string; mode:'fixture'|'real'; version:string; worker:boolean; replay:boolean; replay_contract?:ReplayContract|null }
-export interface Model {id:string; model:string; mode:string; status:string; parameters:Nullable; seconds:Nullable; seed:Nullable; ready:boolean}
+export interface Health { status:string; mode:'fixture'|'real'; version:string; worker:boolean; replay:boolean; replay_contract?:ReplayContract|null; contextual_reports?:boolean; final_report?:boolean }
+export interface Model {id:string; model:string; mode:string; status:string; parameters:Nullable; seconds:Nullable; seed:Nullable; ready:boolean; provider?:string|null;hardware?:string;train_n?:number;val_n?:number}
 export interface Forward {shapes:Record<string,number[]>;p50_ms:number;p95_ms:number;first_ms:number;repeats:number;checkpoint_bytes:number}
 export interface Network {model:string; architecture:Record<string,number>; config:Record<string, unknown>; parameters:Nullable; version:string; mode:string; code_hash:string;forward?:Forward|null}
 export interface Page<T> {items:T[]; next_cursor:number|null}
@@ -25,7 +25,11 @@ export interface Decision {recommendation_id:string;video_id:number;title:string
 export interface Simulation {id:string;state_version:number;current_step:number;horizon:number;mode:string;user_id:number;seed:number;status:string;policies:Record<string,Decision[]>}
 export interface Reference {id:string;model:string;step:number;title:string}
 export interface Result {model:string;run_id:string;seed:number;mode:string;split:string;simulator:string;metric:string;value:Nullable;n:Nullable;lower_ci:Nullable;upper_ci:Nullable;protocol_hash:string;export_id:string}
+export interface Contrast {
+  metric:string;model:string;reference:string;n:number;value:Nullable;lower_ci:Nullable;upper_ci:Nullable;by_seed:number[]
+}
 export interface Aggregate {
+  contrasts?:Contrast[]
   export_id:string;mode:string;protocol_hash:string;split:'val';reference:string;users:number
   train_n:number;val_n:number;candidates:number;seeds:number[];bootstrap:number
   metrics:(Pick<Result,'model'|'metric'|'value'|'lower_ci'|'upper_ci'> & {seed_std:Nullable})[]

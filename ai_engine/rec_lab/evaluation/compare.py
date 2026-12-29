@@ -1,6 +1,7 @@
 import csv
 import json
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import duckdb
@@ -12,6 +13,20 @@ from ..simulator.environment import Research
 from .metrics import ci, session
 from .protocol import checked
 from .validation import historical
+
+
+def supported_series(rows: dict, reference: dict, *, include_delta: bool) -> Iterator[tuple[str, list]]:
+    """Each absolute series has its own support. A difference uses the paired intersection."""
+    for metric in sorted({k for row in rows.values() for k in row}):
+        yield metric, [row[metric] for row in rows.values() if metric in row]
+        if include_delta:
+            pairs = [
+                row[metric] - reference[u][metric]
+                for u, row in rows.items()
+                if metric in row and metric in reference[u]
+            ]
+            if pairs:
+                yield "delta_" + metric, pairs
 
 
 def evaluate(real: bool, runs: list[str], output: str) -> None:
@@ -88,32 +103,22 @@ def evaluate(real: bool, runs: list[str], output: str) -> None:
         rows = records[rid]
         if rid in runs and not real:
             measures[rid] = historical(real, rid, "val")
-        fields = set.intersection(*(set(x) for x in rows.values()))
-        for metric in sorted(fields):
-            values = [v[metric] for v in rows.values()]
-            deltas = [
-                v[metric] - records[base][u][metric]
-                for u, v in rows.items()
-                if metric in records[base][u]
-            ]
-            for field, series in [(metric, values), ("delta_" + metric, deltas)]:
-                if not series or (field != metric and (rid == base or len(series) != len(values))):
-                    continue
-                mean, lo, hi = ci(series, 2026, cfg["bootstrap"])
-                summary.append(
-                    dict(
-                        model=model,
-                        run_id=rid,
-                        seed=seed,
-                        mode=root(real).name,
-                        metric=field,
-                        value=mean,
-                        n=len(series),
-                        lower_ci=lo,
-                        upper_ci=hi,
-                        protocol_hash=key,
-                    )
+        for field, series in supported_series(rows, records[base], include_delta=rid != base):
+            mean, lo, hi = ci(series, 2026, cfg["bootstrap"])
+            summary.append(
+                dict(
+                    model=model,
+                    run_id=rid,
+                    seed=seed,
+                    mode=root(real).name,
+                    metric=field,
+                    value=mean,
+                    n=len(series),
+                    lower_ci=lo,
+                    upper_ci=hi,
+                    protocol_hash=key,
                 )
+            )
     if real:
         measures = read(folder(lock["validation"], "exports") / "validation.json")[str(seed)]
     save(path / "users.json", records)

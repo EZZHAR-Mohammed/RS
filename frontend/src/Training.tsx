@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Play, RefreshCw, Square } from 'lucide-react'
-import { field, fmt, health, request, status, uniq, useRead } from './api'
+import { field, fmt, health, models, request, status, title, uniq, useRead } from './api'
 import type { Job, Page, Point } from './api'
 import { Empty, JobLine, Load, PageTitle, Panel, Problem } from './ui'
 import Chart from './Chart'
@@ -17,11 +17,31 @@ interface Campaign {
 }
 function FullTraining(){
   const job=useRead<Campaign>('/campaign',5000)
+  const available=models()
+  const imported=available.data?.filter(m=>m.provider==='Colab'&&m.ready&&!m.id.includes(':'))
+    .sort((a,b)=>(a.seed??0)-(b.seed??0)||a.model.localeCompare(b.model))??[]
   const j=job.data, p=j?.current
-  if(job.isError)return <Problem error={job.error} retry={()=>job.refetch()}/>
-  if(!j||j.state==='absent')return null
-  const state=j.state==='paused'?'En pause':j.state==='interrupted'?'Interrompu':status(j.state)
-  return <Panel title="KuaiRec · entraînement complet" extra="stack" tool={<span className={'badge '+j.state}>{state}</span>}>
+  const state=!j?'':j.state==='paused'?'En pause':j.state==='interrupted'?'Interrompu':status(j.state)
+  return <>
+    {available.isError&&<Problem error={available.error} retry={()=>available.refetch()}/>}
+    {!!imported.length&&<Panel title="KuaiRec · entraînement complet" extra="stack"
+      tool={<span className="badge active">Colab · {imported.length} modèles importés</span>}>
+      <div className="row">
+        <span>{uniq(imported.map(m=>m.hardware)).join(' / ')} · {fmt(imported.reduce((total,m)=>total+(m.seconds??0),0)/3600,2)} h cumulées</span>
+        <Link className="textlink" to="/results">Consulter la validation Big</Link>
+      </div>
+      <div className="scroll"><table>
+        <thead><tr><th>Graine</th><th>Modèle</th><th>Train</th><th>Validation</th><th>Durée</th><th>Inspection</th></tr></thead>
+        <tbody>{imported.map(m=><tr key={m.id}>
+          <td>{m.seed}</td><td><Link className="textlink" to={'/training?id='+m.id+'#suivi'}>{title(m.model)}</Link></td>
+          <td>{fmt(m.train_n)}</td><td>{fmt(m.val_n)}</td><td>{fmt(m.seconds==null?null:m.seconds/60,1)} min</td>
+          <td><Link className="textlink" to={'/architecture?id='+m.id}>Architecture</Link></td>
+        </tr>)}</tbody>
+      </table></div>
+      <small>Sélectionnez un modèle pour examiner ses pertes par époque et ses checkpoints.</small>
+    </Panel>}
+    {job.isError&&<Problem error={job.error} retry={()=>job.refetch()}/>}
+    {j&&j.state!=='absent'&&<Panel title={imported.length?'Campagne locale · CPU':'KuaiRec · entraînement complet'} extra="stack" tool={<span className={'badge '+j.state}>{state}</span>}>
     <div className="row"><strong>{j.run_id}</strong><span>{j.completed.length} / {j.jobs.length} exécutions terminées</span></div>
     {p&&<>
       <div className="row"><span>{p.stage} · {p.split} · époque {p.epoch} / {p.epochs}</span>
@@ -32,10 +52,8 @@ function FullTraining(){
         <small>Mesure du {new Date(p.updated*1000).toLocaleString('fr-FR')}</small></div>
       {j.state==='running'&&Date.now()/1000-p.updated>120&&<p role="alert">Aucune nouvelle mesure depuis deux minutes. Vérifiez le journal local.</p>}
     </>}
-    <details><summary>Suivi et reprise sur le PC</summary><p>Le pourcentage concerne uniquement la partition de cette époque.
-      Pour suspendre la campagne, lancez <code>python scripts/campaign.py --pause</code> dans l’environnement du projet.
-      Pour reprendre au dernier point enregistré, lancez <code>python scripts/campaign.py</code>.</p></details>
-  </Panel>
+    <small>Avancement local de cette époque. Le compteur CPU exclut les entraînements Colab.</small>
+  </Panel>}</>
 }
 function Curves({rows}:{rows:Point[]}){
   if(!rows.length)return <Empty>Aucune mesure enregistrée à ce stade.</Empty>
@@ -91,7 +109,7 @@ export default function Training(){
   })
   return <>
     <PageTitle title="Entraînement" actions={<button onClick={()=>{jobs.refetch();h.refetch()}}><RefreshCw/>Actualiser</button>}>
-      Exécution locale sur CPU · Les expériences longues sur KuaiRec se lancent en ligne de commande.
+      {h.data?.mode==='real'?'Les calculs KuaiRec et les imports Colab sont suivis séparément.':'Essais synthétiques sur CPU.'}
     </PageTitle>
     {h.data?.mode==='real'&&<FullTraining/>}
     <Load q={h}>{s=><Panel title="Essai court" tool={<span className={'badge '+(s.worker?'live':'queued')}>{s.worker?'Worker disponible':'Worker indisponible'}</span>}>
@@ -107,7 +125,7 @@ export default function Training(){
       </form>:<p>Le lancement depuis l’interface est réservé aux données synthétiques.</p>}
       <Problem error={task.error}/>
     </Panel>}</Load>
-    <div className="grid-wide">
+    <div className="grid-wide" id="suivi">
       {id?<Monitor id={id} key={id}/>:<Empty>Sélectionnez un travail pour suivre sa progression.</Empty>}
       <Panel title="Travaux récents">
         <Load q={jobs}>{rows=>rows.length?<div className="scroll">{rows.map(j=><JobLine key={j.id} job={j}/>)}</div>:<Empty>File vide.</Empty>}</Load>

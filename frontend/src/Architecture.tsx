@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { DecayLab } from './DecayLab'
 import { useSearchParams } from 'react-router-dom'
 import { Background, Controls, ReactFlow, Position } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
@@ -15,6 +16,7 @@ const design=[
   ['q','Réseau Q discret','Le score de retour porte sur chaque candidat admissible. La perte conservative ajoute à la perte TD la différence entre logsumexp des scores et Q de l’action observée.'],
 ] as const
 const positions=[[0,10],[0,138],[235,76],[475,10],[475,138],[710,76]]
+const vertical=[[0,0],[180,0],[90,100],[0,200],[180,200],[90,300]]
 const links=[[0,2],[1,2],[2,3],[2,4],[3,5],[4,5]]
 const details=[
   ['models/encoder.py · Interest.items','candidates','items','Projection du texte, de la durée et des catégories. La base MiniLM reste gelée sur KuaiRec.'],
@@ -26,19 +28,26 @@ const details=[
 ] as const
 function Flow({model,forward}:{model:string;forward?:Forward|null}){
   const [selected,select]=useState(3)
+  const [narrow,setNarrow]=useState(()=>window.innerWidth<660)
+  useEffect(()=>{
+    const update=()=>setNarrow(window.innerWidth<660)
+    window.addEventListener('resize',update)
+    return ()=>window.removeEventListener('resize',update)
+  },[])
+  const layout=narrow?vertical:positions
   const base=['E1','E2','E3'].includes(model)
   const active=base&&selected===3?2:selected
   const nodes=design.flatMap(([id,label],i)=>base&&i===3?[]:[{
-    id, data:{label},position:{x:positions[i][0],y:positions[i][1]},sourcePosition:Position.Right,targetPosition:Position.Left,
+    id, data:{label},position:{x:layout[i][0],y:layout[i][1]},sourcePosition:narrow?Position.Bottom:Position.Right,targetPosition:narrow?Position.Top:Position.Left,
     style:{background:i===active?'#423877':'#202e4a',border:'1px solid '+(i===active?'#c1b9ff':'#526894'),borderRadius:10,color:'#f4f6ff',fontSize:14,padding:'16px 5px',width:174},
   }])
   const edges=(base?[...links,[2,5]]:links).filter(([a,b])=>!base||!(a===3||b===3)).map(([a,b])=>({id:a+'-'+b,source:design[a][0],target:design[b][0],style:{stroke:'#8097d8',strokeWidth:2}}))
   const [code,input,output,objective]=details[active]
   const shape=(k:string)=>forward?.shapes[k]?.join(' × ')
   return <Panel title="Flux conceptuel" tool={<span className="badge">Schéma pédagogique</span>}>
-    <div style={{height:265,borderRadius:12,overflow:'hidden'}}>
-      <ReactFlow colorMode="dark" nodes={nodes} edges={edges} nodesDraggable={false} nodesConnectable={false} minZoom={.25} fitView onNodeClick={(_,node)=>select(design.findIndex(([id])=>id===node.id))}>
-        <Controls showInteractive={false}/><Background gap={18}/>
+    <div style={{height:narrow?390:265,borderRadius:12,overflow:'hidden'}}>
+      <ReactFlow key={String(narrow)} colorMode="dark" nodes={nodes} edges={edges} nodesDraggable={false} nodesConnectable={false} minZoom={.25} fitView fitViewOptions={{padding:.1}} onNodeClick={(_,node)=>select(design.findIndex(([id])=>id===node.id))}>
+        <Controls position="bottom-left" orientation="horizontal" showInteractive={false}/><Background gap={18}/>
       </ReactFlow>
     </div>
     <div className="actions my-4">{nodes.map(n=>{
@@ -69,6 +78,7 @@ function Artifact({id}:{id:string}){
       </div>
       <small className="mt-3">CPU · {a.forward.repeats} répétitions après le premier passage sur le même état et {a.forward.shapes.candidates[1]} candidats. Calcul du réseau seul, hors chargement, base et HTTP.</small>
     </Panel>}
+    {['E6','E7','E8'].includes(a.model)&&<DecayLab key={id}/>}
     <div className="two">
       <Panel title={title(a.model)+' · modules du manifeste'} tool={<span className="badge">v{a.version}</span>}>
         <dl>{Object.entries(a.architecture??{}).map(([key,v])=><div key={key} className="contents"><dt>{key}</dt><dd>{fmt(v)}</dd></div>)}

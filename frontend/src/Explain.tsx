@@ -1,19 +1,27 @@
 import { useSearchParams } from 'react-router-dom'
 import { Link } from 'react-router-dom'
 import { field, fmt, useRead } from './api'
-import type { Reference, Decision, Exposure } from './api'
+import type { Reference, Decision } from './api'
 import { Empty, Load, Metric, PageTitle, Panel, Paths } from './ui'
-import Chart from './Chart'
+import { DecayLab } from './DecayLab'
 
 type RecordDetails=Decision & {model:string;step:number}
 
-function Recovery({levels}:{levels:Exposure[]}){
-  const known=levels.filter(x=>x.tau_seconds!=null&&x.tau_seconds>0)
-  if(!known.length)return null
-  const times=Array.from({length:41},(_,i)=>Math.round(i*Math.max(...known.map(l=>l.tau_seconds!))/10))
-  return <Panel title="Décroissance théorique" tool={<span className="badge fixture">Illustration pédagogique</span>}>
-    <p>Fraction restante d’une exposition unitaire après un délai Δt, exp(−Δt/τ). Cette courbe utilise les constantes de la décision et ne mesure pas la satisfaction.</p>
-    <Chart label="Fraction résiduelle par délai" x={times} xUnit=" s" series={known.map(l=>({name:l.level+' · '+l.category,data:times.map(t=>Math.exp(-t/l.tau_seconds!))}))}/>
+function DecisionMath({d}:{d:RecordDetails}){
+  if(d.q==null)return null
+  const second=d.alternatives[0]
+  return <Panel title="Pourquoi cette vidéo ?" extra="decision-lab">
+    <div className="math-grid">
+      <div><small>Choix du critique</small><b>Q = {fmt(d.q,5)}</b>
+        <p>{second?'La vidéo #'+second.video_id+' suit avec un écart de '+fmt(d.q-second.score,6):'Aucun autre candidat enregistré.'}</p>
+      </div>
+      {d.predicted_watch!=null&&d.saturation!=null&&<div>
+        <small>Ratio estimé avant et après exposition</small>
+        <b>{fmt(d.predicted_watch+d.saturation,5)} → {fmt(d.predicted_watch,5)}</b>
+        <p>La différence F vaut {fmt(d.saturation,6)}. Elle réduit la récompense pendant l’apprentissage de E7.</p>
+      </div>}
+    </div>
+    <p>Le critique choisit le plus grand score Q parmi les candidats admissibles. {d.exposure.length>0&&'L’exposition entre aussi dans Q avec un poids appris. Une baisse de la prédiction de visionnage ne garantit donc pas une baisse de Q.'}</p>
   </Panel>
 }
 
@@ -26,9 +34,10 @@ function Detail({id}:{id:string}){
     <div className="metrics">
       <Metric label="Valeur Q" value={fmt(d.q)} note="Retour estimé"/>
       <Metric label="Prédiction" value={fmt(d.predicted_watch)} note="Watch Ratio normalisé"/>
-      <Metric label="Saturation F" value={fmt(d.saturation)} note="Baisse prédictive estimée"/>
+      <Metric label="Saturation F" value={fmt(d.saturation,6)} note="Baisse prédictive estimée"/>
       <Metric label="Porte de fusion" value={fmt(d.gate)} note="Intérêts court et long terme"/>
     </div>
+    <DecisionMath d={d}/>
     <div className="grid-wide">
       <Panel title="Exposition avant la décision">
         {d.exposure?.length?<div className="scroll"><table><thead><tr><th>Niveau</th><th>Catégorie</th><th>Exposition</th><th>τ (s)</th><th>Coefficient</th><th>Contribution</th></tr></thead>
@@ -39,7 +48,7 @@ function Detail({id}:{id:string}){
         {d.alternatives?.length?<div className="stack">{d.alternatives.map(c=><div key={c.video_id} className="row"><span>Vidéo #{c.video_id}</span><b>{fmt(c.score)}</b></div>)}</div>:<Empty>Aucune alternative enregistrée.</Empty>}
       </Panel>
     </div>
-    <Recovery levels={d.exposure??[]}/>
+    {d.exposure?.some(l=>l.tau_seconds!=null&&l.tau_seconds>0)&&<DecayLab key={id} levels={d.exposure}/>}
     <details><summary>Trace enregistrée</summary><pre>{JSON.stringify(d,null,2)}</pre></details>
   </>}</Load>
 }

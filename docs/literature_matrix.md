@@ -1,6 +1,19 @@
 # Matrice bibliographique
 Relevé du 22 décembre 2026, recherche non exhaustive. Source primaire KuaiRec [Gao et al., CIKM 2022](https://doi.org/10.1145/3511808.3557220), [dépôt](https://github.com/chongminggao/KuaiRec). Données d'exposition sélectionnées, matrice dense avec paires bloquées. La version 2.0 réindexe les vidéos après retrait de l'ancienne 1225.
 
+## Comparaisons retenues dans le rapport
+
+Le 29 décembre, la [discussion de l’article](paper/article.tex) rapproche les résultats internes de ceux des études ci-dessous. Chaque différence se rapporte à la référence et au protocole de sa propre étude.
+
+- [Yan, résultats et tests](https://www.nature.com/articles/s41598-026-84740-4) rapporte un gain moyen de 4,7 % de NDCG@10 face à RLUR sur trois jeux de données. Notre gain de 0,94 % face à E2 concerne la validation Big parmi 128 candidats.
+- [Di, comparaison de diversité](https://link.springer.com/article/10.1007/s44163-026-02098-y) rapporte une ILD de 0,72 pour DQN, 0,65 pour MF et 0,61 pour DNN. Le changement de sens observé entre E7 et E2 sur Small se discute en tenant compte des candidats et de la distance utilisée.
+- [Li et al., KuaiRecV2, section 4.2](https://arxiv.org/pdf/2611.16795) relèvent une concentration des choix et une couverture limitée. Dans notre replay, le dénominateur de couverture est le support restreint de 918 vidéos.
+- [FRec, section sur les tests en ligne et tableau 6](https://arxiv.org/pdf/2405.11764) mesure la concentration sur six vidéos. Nos répétitions sont adjacentes. [CIRS, figure 7](https://arxiv.org/pdf/2204.01266) dépend de la sortie simulée des utilisateurs, tandis que notre horizon est fixe.
+
+## Point de comparaison ajouté le 29 décembre 2026
+
+[Xie, Ling, Zhang, Xia et Lin, *Multi-granularity Fatigue in Recommendation*, CIKM 2022](https://doi.org/10.1145/3511808.3557651) étudient déjà la fatigue à plusieurs échelles, notamment la session et la taxonomie. Voir le [texte des auteurs](https://ruobingxie.github.io/publications/CIKM-2022_fatigue.pdf). La prise en compte de plusieurs niveaux ne suffit donc pas à justifier une revendication d’originalité. Le [bilan scientifique](audit_scientifique.md) évalue ce qu’apportent le partage temporel entre nœuds et l’emploi de l’exposition dans le critique CQL de RecLab. Les données et protocoles diffèrent entre ces travaux.
+
 ## Positionnement du pilote
 
 Vérification par identifiant arXiv, titre et DOI des sources suivantes. Les dates arXiv ci-dessous correspondent à la version consultée. Le contrôle concerne les notices et résumés des auteurs. Les dépôts de code cités restent à auditer avant tout portage. Comparaisons qualitatives uniquement.

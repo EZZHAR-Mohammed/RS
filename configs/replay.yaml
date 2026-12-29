@@ -1,5 +1,12 @@
-version: small-post-validation-v1
+version: small-post-validation-v2
+validation: full-main
+validation_sha256: e3044bce18c5b1bdf69aa5507f0141bd1df2fbaffb2906db504b381df73f1c0f
+after_ts: 1598881819.866
 expected_profiles: 1379
+expected_pairs: 52533
+expected_minimum: 20
+expected_maximum: 106
+expected_mask_sha256: 7ca5bfa807d1e6237bbcdf77efa060921c7e6f054975901e9cd55635d6c84bf8
 horizon: 20
 catalogue: 128
 mask: train_items_after_big_validation

@@ -1,0 +1,223 @@
+markdown
+# RecLab AI · τ V2 sur KuaiRec Big
+**Trois têtes AHSA · graine 42 · deux époques chacune · GPU T4**
+
+L’objectif est de mesurer ce que la personnalisation du temps de récupération apporte face à deux témoins. Les trois expériences s’enchaînent dans ce notebook. Le modèle Q, les 15 références et les données de test restent intacts.
+
+| Ordre | Expérience | Seul le calcul de τ varie |
+|---|---|---|
+| 1 / 3 | AHSA-V2 | Décalage du profil limité progressivement, hiérarchie et interaction profil–catégorie |
+| 2 / 3 | AHSA-Fixe | 30 secondes pour tous les profils et catégories |
+| 3 / 3 | AHSA-Catégorie | Base et effets hiérarchiques appris, sans contribution du profil à τ |
+
+### Démarrage
+1. Vérifier la présence de `Mon Drive/RecLab/RecLab-Big.zip` et de `Mon Drive/RecLab/colab-artifacts/runs/colab-full-E7-42/checkpoint_best.pt`. Le fichier E7-42 peut aussi se trouver directement dans `Mon Drive/RecLab/`. Le ZIP de τ v1 est inutile.
+2. Choisir **Exécution → Modifier le type d’exécution → GPU T4**. Garder **Entraîner** et cliquer sur **Exécution → Tout exécuter**. Autoriser le montage de votre Drive privé. Compter environ **1 h 03 de calcul** d’après τ v1, plus les vérifications et les sauvegardes. Le temps réel et la disponibilité du GPU peuvent varier.
+3. Pour un contrôle préalable sans GPU, sélectionner **Vérifier**. En cas de coupure, reprendre avec **Entraîner** dans le même environnement. Utiliser une seule session à la fois.
+4. À la fin, récupérer **un seul ZIP** dans `Mon Drive/RecLab/tau-v2/exports/`. Le mode **Exporter** le recrée à partir des trois résultats complets, sans GPU ni données Big.
+%%
+code
+# @title 1 · Choisir l’action et les chemins
+import os
+import subprocess
+import sys
+from importlib import metadata
+from pathlib import Path
+
+os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
+import torch
+
+ACTION = "Entraîner" # @param ["Entraîner", "Vérifier", "Exporter"]
+BIG_ZIP = "/content/drive/MyDrive/RecLab/RecLab-Big.zip" # @param {type:"string"}
+POIDS = "" # @param {type:"string"}
+TELECHARGER = False # @param {type:"boolean"}
+# Laisser POIDS vide pour la détection automatique ou indiquer le chemin du checkpoint_best.pt E7-42.
+
+if ACTION not in ("Entraîner", "Vérifier", "Exporter"):
+    raise ValueError("Action inconnue.")
+if ACTION == "Entraîner" and not torch.cuda.is_available():
+    raise RuntimeError("Sélectionner un GPU dans Colab, ou choisir Vérifier ou Exporter sans GPU.")
+packages = {"duckdb": "1.5.6", "PyYAML": "6.0.5", "psutil": "7.2.2"}
+needed = []
+for package, version in packages.items():
+    try:
+        installed = metadata.version(package)
+    except metadata.PackageNotFoundError:
+        installed = None
+    if installed is None or (package == "duckdb" and installed != version):
+        needed.append(f"{package}=={version}")
+if needed:
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", *needed], check=True)
+print(ACTION, "· Python", sys.version.split()[0], "· PyTorch", torch.__version__)
+print("GPU", torch.cuda.get_device_name(0) if torch.cuda.is_available() else "indisponible")
+%%
+markdown
+## Protocole commun
+
+L’encodeur et le juge E7-42 restent gelés. Chaque tête commence avec les mêmes poids de prédiction fraîchement initialisés. La prédiction du visionnage conserve l’état du profil dans toutes les variantes.
+
+Pour V2, on pose $L=\log(2)$ et $u(z)=L\tanh(\mathrm{user}(z)/L)$. Le décalage partagé multiplie ainsi le temps brut par un facteur entre ½ et 2. Le modèle calcule
+
+$$\tau(z,c)=\exp\!\left(\mathrm{clip}\left(b+u(z)+\sum_{a\in\mathrm{chemin}(c)}\delta_a+\langle Pz,v_c\rangle,\log(15),\log(3600)\right)\right).$$
+
+Le chemin inclut la catégorie et ses ancêtres. Le témoin par catégorie conserve uniquement $b$ et la somme du chemin. V2 et ce témoin initialisent leur base à 180 s. Le témoin fixe à 30 s entraîne la prédiction de sensibilité à l’exposition. Le choix de 30 s vient du diagnostic exploratoire sur Big. La limitation du décalage ne garantit pas que τ quitte les bornes.
+
+Les cellules techniques incluent le moteur de la première campagne, ses configurations et les programmes de calcul. Aucun poids ou événement privé n’est intégré au notebook.
+%%
+code
+# @title 2 · Fonctions de vérification { display-mode: "form" }
+import base64
+import hashlib
+import io
+import json
+import shutil
+import tempfile
+import zipfile
+
+
+{{CHECKS}}
+
+def run_tau(action):
+    check_engine(work, ref)
+    if any(sha(work / key) != value for key, value in program_hashes.items()):
+        raise ValueError("Programme ou référence modifiés. Relancer depuis la cellule 1.")
+    env = dict(os.environ, DATA_ROOT=str(work / "data"), ARTIFACT_ROOT=str(storage),
+               RECLAB_DEVICE="cuda" if action == "fit" else "cpu", PYTHONPATH="",
+               PYTHONUTF8="1", CUBLAS_WORKSPACE_CONFIG=":4096:8")
+    cmd = [sys.executable, "-B", "-u", "run_tau_v2.py", action, str(storage)]
+    proc = subprocess.Popen(cmd, cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, encoding="utf-8", errors="replace")
+    try:
+        for line in proc.stdout:
+            print(line, end="", flush=True)
+        if proc.wait():
+            raise RuntimeError("Calcul arrêté. Consulter le message précédent et conserver les sauvegardes.")
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            proc.wait()
+        proc.stdout.close()
+%%
+code
+# @title 3 · Extraire le programme dans un dossier temporaire { display-mode: "form" }
+packed = base64.b64decode("""
+{{BUNDLE}}
+""")
+if hashlib.sha256(packed).hexdigest() != "{{DIGEST}}":
+    raise ValueError("Notebook altéré. Rouvrir le fichier d’origine.")
+work = Path(tempfile.mkdtemp(prefix="reclab-tau-v2-")).resolve()
+with zipfile.ZipFile(io.BytesIO(packed)) as bundle:
+    for name in bundle.namelist():
+        path = (work / name).resolve()
+        if not path.is_relative_to(work):
+            raise ValueError("Chemin non autorisé")
+        path.parent.mkdir(exist_ok=True, parents=True)
+        with path.open("xb") as dest:
+            dest.write(bundle.read(name))
+ref = read_json(work / "reference.json")
+program_hashes = {k: sha(work / k) for k in ("run_tau.py", "run_tau_v2.py", "reference.json")}
+check_engine(work, ref)
+print("Moteur vérifié", ref["code_hash"])
+print("3 têtes AHSA · graine 42 · lots de 192 · 48 186 mises à jour par époque")
+if ACTION == "Entraîner" and (str(torch.__version__), torch.version.cuda) != (ref["runtime"]["torch"], ref["runtime"]["cuda"]):
+    print("Versions différentes de la référence historique", ref["runtime"])
+    print("La version effective sera enregistrée. Conserver le même environnement pour toute reprise.")
+# Pour inspecter le programme avant le montage de Drive, retirer le signe # de la ligne suivante.
+# print((work / "run_tau_v2.py").read_text(encoding="utf8"))
+%%
+markdown
+## Contrôle des données et des poids
+
+Les 68 fichiers du ZIP Big doivent couvrir 9 248 492 interactions train et 1 156 061 interactions de validation, sur 32 partitions par groupe. Deux formats de métadonnées sont reconnus. Seule la copie temporaire est éventuellement alignée sur le format historique. Le SHA-256 du checkpoint doit correspondre à celui des poids E7 de la graine 42.
+
+La vérification lit un lot du train et un lot de validation sur CPU pour chaque tête. La commande **Exporter** nécessite seulement le dossier des résultats complets sur Drive.
+%%
+code
+# @title 4 · Monter Drive et contrôler les entrées
+from google.colab import drive
+
+checked = None
+drive.mount("/content/drive")
+home = Path("/content/drive/MyDrive/RecLab")
+storage = home / "tau-v2"
+if ACTION != "Exporter":
+    choices = [Path(POIDS.strip())] if POIDS.strip() else [
+        home / "colab-artifacts/runs/colab-full-E7-42/checkpoint_best.pt",
+        home / "checkpoint_best.pt",
+    ]
+    parent = next((p for p in choices if p.is_file() and p.stat().st_size < 16*1024**2
+                   and sha(p) == ref["parent_sha256"]), None)
+    if parent is None:
+        raise FileNotFoundError("Poids E7-42 absents ou différents. Copier depuis le PC le fichier "
+            "artifacts/runs/colab-full-E7-42/checkpoint_best.pt dans Mon Drive/RecLab/ puis relancer.")
+    shutil.copyfile(parent, work / "parent.pt")
+    print("Poids E7-42 vérifiés", parent)
+    prepare_big(Path(BIG_ZIP), work, ref)
+    run_tau("check")
+    print("Données et référence contrôlées. Le test est exclu.")
+checked = (ACTION, BIG_ZIP, POIDS, work, storage)
+print("Dossier réservé", storage)
+%%
+markdown
+## Entraînement et reprise
+
+Les trois calculs utilisent les mêmes lots de 192 exemples au plus et le même ordre de lecture. Chaque tête effectue **96 372 mises à jour**. AdamW applique une décroissance de 0,01 aux poids entraînables sauf à la base logarithmique. Le taux d’apprentissage commence à 0,001 et est multiplié par 0,95 après chaque époque. La sélection retient la plus petite perte de validation, composée de l’erreur quadratique moyenne et de la régularisation hiérarchique. En cas d’égalité la première époque est conservée.
+
+Les dossiers `v2/`, `fixed30/` et `category/` sont indépendants sous `Mon Drive/RecLab/tau-v2/`. Chaque calcul enregistre un checkpoint toutes les 500 étapes et aux changements de phase. Une interruption peut faire perdre les étapes depuis la dernière sauvegarde. Les résultats terminés sont vérifiés puis réutilisés. Pour demander une pause, déposer `cancel.flag` dans `tau-v2/`, attendre la sauvegarde, puis retirer ce fichier avant la reprise. En cas d’incompatibilité, préserver les fichiers pour diagnostic.
+%%
+code
+# @title 5 · Lancer ou reprendre les trois expériences AHSA
+if checked != (ACTION, BIG_ZIP, POIDS, work, storage):
+    raise RuntimeError("Les paramètres ont changé. Reprendre depuis la première cellule.")
+if ACTION == "Entraîner":
+    run_tau("fit")
+else:
+    print("Aucun entraînement demandé.")
+%%
+markdown
+## Bilan sur Big et transfert
+
+Le **critère principal** est la MSE du visionnage normalisé par événement sur la validation Big. Une erreur inférieure est préférable. La MAE, les moyennes par profil, les réexpositions sous 60 s, les catégories rares et la part des temps aux bornes complètent l’analyse. Chaque catégorie active des 20 dernières positions compte une fois par état, ancêtres compris.
+
+Les écarts appariés comparent V2 à chaque témoin à l’époque retenue pour chacun. Les intervalles à 95 % sont descriptifs, avec 1 000 tirages de profils, graine 2026. Un écart négatif favorise V2. Une seule graine d’entraînement et une validation déjà utilisée pour la sélection limitent les conclusions. Ce contrôle ne mesure pas les répétitions du classement CQL.
+
+**Déposer le ZIP intact `RecLab-Tau-V2-42-….zip` à la racine de RS sur le PC** et conserver le SHA-256 affiché ainsi que le dossier Drive pour la reprise.
+%%
+code
+# @title 6 · Comparer les mesures et exporter le ZIP
+if checked != (ACTION, BIG_ZIP, POIDS, work, storage):
+    raise RuntimeError("Reprendre depuis la première cellule.")
+if ACTION == "Vérifier":
+    print("Vérification réussie. Pour lancer le calcul, sélectionner Entraîner et tout réexécuter.")
+else:
+    run_tau("export")
+    meta = read_json(work / "export.json")
+    archive = storage / "exports" / meta["name"]
+    if not archive.is_file() or sha(archive) != meta["sha256"]:
+        raise ValueError("Archive de sortie non vérifiée.")
+    from IPython.display import Markdown, display
+    with zipfile.ZipFile(archive) as z:
+        report = json.loads(z.read("comparison.json"))
+    labels = {"v2": "AHSA-V2", "fixed30": "AHSA-Fixe", "category": "AHSA-Catégorie"}
+    lines = ["### Époques retenues · Big validation",
+             "| Tête | Époque | MSE | MAE | À 15 s | À 3 600 s | Médiane τ | Temps GPU et E/S |",
+             "|---|---:|---:|---:|---:|---:|---:|---:|"]
+    for arm, label in labels.items():
+        run = report["arms"][arm]
+        row = run["selected"]
+        r = row["corrected"]
+        lines.append(f"| {label} | {row['epoch']} | {row['mse']:.9f} | {row['mae']:.9f} | "
+                     f"{r['floor']:.4%} | {r['ceiling']:.4%} | {r['q05_median_q95_s'][1]:.2f} s | "
+                     f"{run['seconds']/60:.1f} min |")
+    lines += ["", "### V2 moins témoin · écarts de MSE",
+              "| Témoin | Pondération | Écart | IC 95 % |", "|---|---|---:|---:|"]
+    for arm, metrics in report["v2_minus_control"].items():
+        for key, level in (("event_mse", "Événement"), ("user_mse", "Profil")):
+            delta, lo, hi = metrics[key]
+            lines.append(f"| {labels[arm]} | {level} | {delta:+.9f} | [{lo:+.9f}, {hi:+.9f}] |")
+    display(Markdown("\n".join(lines)))
+    print("ZIP prêt pour le PC", archive)
+    print("SHA-256", meta["sha256"])
+    if TELECHARGER:
+        from google.colab import files
+        files.download(str(archive))

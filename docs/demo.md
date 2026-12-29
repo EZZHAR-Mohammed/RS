@@ -1,6 +1,14 @@
 # Démonstration locale de RecLab AI
 
-Utiliser [5174](http://127.0.0.1:5174) pour KuaiRec et les films licenciés. [5173](http://127.0.0.1:5173) est la fixture avec ses animations. Vérifier `/health` sur le port choisi. Si les services sont arrêtés, suivre le [README](../README.md). Ne jamais relancer une campagne pour préparer la démonstration.
+Pour la soutenance, ouvrir [RecLab sur 5175](http://127.0.0.1:5175) depuis le PC d’origine. Si les services sont arrêtés, lancer `.\.venv\Scripts\python.exe -B scripts/lab.py serve --real --final`. Vérifier sur [l’état du service](http://127.0.0.1:5175/health) les indicateurs `worker=true`, `dataset_ready=true`, `final_report=true`, `replay=false`. Les ports 5174 et 5173 restent ceux de la validation Big et de la fixture respectivement.
+
+## Parcours de soutenance en cinq minutes
+
+1. **45 secondes.** Poser la question de la [présentation](soutenance.pdf) et ouvrir la vue d’ensemble. Les flèches gauche et droite permettent de naviguer dans [le diaporama HTML](soutenance.html) ouvert localement.
+2. **Une minute.** Dans [Simulation](http://127.0.0.1:5175/simulation), choisir le simulateur contextuel, Complet · Colab, graine 73, CQL et AHSA-CQL et 20 décisions. Créer la simulation. Avancer de deux étapes puis choisir « Jusqu’à la fin ». Observer les bandes de couleur et les transitions thématiques communes. Revenir à un choix via le curseur. Une session particulière peut être atypique.
+3. **Une minute.** Cliquer sur le lien d’une décision AHSA-CQL. Comparer le Q et le candidat suivant, le ratio estimé et la pénalité F. Dans la courbe pédagogique, placer le délai à 60 s et τ à 60 s. Il reste 36,8 % d’une exposition. Modifier le délai et restaurer la référence du modèle. Cette manipulation ne recalcule ni scores ni poids.
+4. **Une minute et demie.** Dans [Résultats](http://127.0.0.1:5175/results), expliquer les deux intervalles ajustés, ouvrir les trois graines puis les quatre politiques. Montrer les répétitions, Greedy et Popularity. Exporter la synthèse JSON. Le test Small utilise des observations historiques fixes. Les simulations précédentes utilisaient des prédictions.
+5. **45 secondes.** Conclure sur le compromis, la difficulté d’identifier la fatigue, le rôle du poids appris de l’exposition et la nécessité d’un nouvel échantillon pour une future politique. Pour une présentation sans serveur, utiliser le [PDF du mémoire](memoire.pdf), le [rapport du test](resultats_small.md) et les diapositives. Aucun entraînement nécessaire.
 
 ## Fil vidéo
 
@@ -15,10 +23,12 @@ Le score thématique vaut `1/(1+n) + 1,5 P + L − 3 R`. Pour la racine de la vi
 ## Expérience scientifique
 
 1. Dans **Vue d’ensemble**, identifier le jeu actif et la provenance. Dans **Jeu de données**, comparer le train et la validation, changer l’histogramme, filtrer les vidéos et examiner un historique. Les retours de test restent réservés.
-2. Ouvrir [Architecture E7-42](http://127.0.0.1:5174/architecture?id=pilot-E7-42). Sélectionner Exposition AHSA pour afficher les formes mesurées. Les latences portent sur un état de validation et 128 candidats. Le schéma illustre les dépendances. Le manifeste indique les paramètres appris.
-3. Dans **Entraînement**, suivre la phase, le débit, le dernier checkpoint et les courbes. Sur la fixture seulement, lancer une tâche courte, tester l’annulation puis choisir une tâche terminée.
-4. Dans **Simulation**, comparer deux politiques sur un utilisateur et une graine. Avancer de deux pas, puis lancer ou interrompre la suite. Le simulateur contextuel affiche des prédictions. Le replay de la fixture utilise ses observations synthétiques. Le replay réel reste fermé avant gel.
+2. Ouvrir [Architecture E7-42 Colab](http://127.0.0.1:5174/architecture?id=colab-full-E7-42). Sélectionner Exposition AHSA pour afficher les formes mesurées. Les latences portent sur un état de validation et 128 candidats. Le schéma illustre les dépendances. Le manifeste indique les paramètres appris.
+3. Dans **Entraînement**, montrer les quinze modèles Colab, choisir AHSA-CQL de graine 42, puis examiner les pertes et le meilleur checkpoint. La campagne CPU en pause a son propre compteur à zéro. Garder la pause.
+4. Dans **Simulation**, choisir le simulateur contextuel, « Complet · Colab », la graine 73 et un horizon de deux décisions. Comparer E2 et E7 sur un même profil. Le juge commun `colab-full-E2-73` fournit les prédictions. La création d’une simulation enregistre des décisions dans PostgreSQL. Pour la seule revue des chiffres, passer directement à Résultats. Les sessions de replay individuel sont désactivées.
 5. Dans **Explicabilité**, choisir une décision de recherche et examiner Q, les contributions et les alternatives. Ne pas réunir les événements de cette simulation et ceux de la démonstration Live.
-6. Dans **Résultats**, sélectionner le pilote principal puis NDCG@10, comparer les intervalles et exporter la synthèse. Sélectionner ensuite `pilot-e0` pour GRU4Rec et SASRec, puis télécharger le JSON. Si seuls deux rapports sont disponibles, vérifier la version de l’API et les artefacts avant toute relance. Examiner les ablations à une graine et le diagnostic du juge. Les valeurs de validation n’établissent pas un effet sur la rétention.
+6. Dans [Résultats](http://127.0.0.1:5174/results), choisir `full-main` puis NDCG@10. Examiner l’écart à CQL et son intervalle apparié. Exporter la synthèse JSON. Dans `full-v1`, comparer la MAE du juge sur les vidéos connues et nouvelles. Les rapports `pilot-main`, `pilot-e0` et `pilot-ablations` concernent un budget différent. Consulter la [revue Big](big_validation.md) pour les limites et le [guide de reprise](REPRISE_AGENT.md) si un rapport manque.
+
+7. Dans **Sessions simulées · Big**, passer du départ à vide à la fin de session du train. Comparer AHSA-CQL à CQL sur la répétition, la diversité et le visionnage prédit. Ouvrir les écarts par graine, essayer les deux références et exporter le JSON. Le [rapport de simulation](contextual_validation.md) explique pourquoi le classement et la diversité peuvent évoluer en sens opposés.
 
 Les captures de référence sont sous `artifacts/qa/real` et `artifacts/qa/fixture`. Les tests reproductibles sont dans `frontend/tests` et `backend/tests`. Voir le [dictionnaire SQL](data_dictionary.md), le [contrat HTTP](API.md) et les [preuves d’exécution](progress.md).

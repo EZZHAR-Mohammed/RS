@@ -8,7 +8,7 @@ from pydantic import Field
 from sqlalchemy import select
 
 from . import replay
-from .artifacts import list_models
+from .artifacts import ABLATIONS, list_models
 from .config import MODE, REAL, engine
 from .dataset import supported_user
 from .live import Input, Version
@@ -24,6 +24,30 @@ class Simulation(Input):
     horizon: int = Field(default=20, ge=1, le=20)
     seed: int = Field(default=42, ge=0, le=2**31 - 1)
     mode: Literal["replay", "contextual"] = "replay"
+    cohort: Literal["colab"] | None = None
+
+
+def contextual_judge(
+    models: list[str], seed: int, ready: list[dict], cohort: str | None = None
+) -> str | None:
+    """A full-data comparison shares the independent E2 judge for its training seed."""
+    if cohort is None and not any(r.removeprefix("greedy:").startswith("colab-full-") for r in models):
+        return None
+    cohort_runs = {
+        m["model"]: m["id"]
+        for m in ready
+        if m["ready"]
+        and m.get("provider") == "Colab"
+        and m["seed"] == seed
+        and m["model"] in ABLATIONS
+    }
+    if not {"E2", "E7"} <= cohort_runs.keys() or not set(models) <= {
+        *cohort_runs.values(),
+        "greedy:" + cohort_runs["E2"],
+        "popularity",
+    }:
+        raise HTTPException(422, "Choisir les modèles Colab de la même graine que la simulation")
+    return cohort_runs["E2"]
 
 
 def load(db, sid, lock=False):
@@ -52,12 +76,18 @@ def snapshot(db, row):
 
 @router.post("/simulations")
 def start(data: Simulation):
+    judge = None
+    if data.cohort is not None and (not REAL or data.mode != "contextual"):
+        raise HTTPException(422, "La cohorte Colab concerne le simulateur contextuel KuaiRec")
     if REAL and data.mode == "replay":
         replay.validate(data.user_id, data.seed, data.models, data.horizon)
     else:
-        allowed = {m["id"] for m in list_models() if m["ready"]}
+        available = list_models()
+        allowed = {m["id"] for m in available if m["ready"]}
         if not set(data.models) <= allowed or len(set(data.models)) != len(data.models):
             raise HTTPException(503, "Modèle indisponible ou dupliqué")
+        if REAL and data.mode == "contextual":
+            judge = contextual_judge(data.models, data.seed, available, data.cohort)
         if not supported_user(data.user_id):
             raise HTTPException(422, "Profil non pris en charge par le protocole")
     with engine.begin() as db:
@@ -70,7 +100,7 @@ def start(data: Simulation):
                     kuai_user_ref=data.user_id,
                     horizon=data.horizon,
                     seed=data.seed,
-                    config={"models": data.models},
+                    config={"models": data.models, "judge": judge},
                     status="active",
                 )
                 .returning(sims)
@@ -138,7 +168,15 @@ def advance(sid: str, version: int, worker: bool):
                 from ai_engine.rec_lab.bridge import decide
 
                 for model, hist in state["policies"].items():
-                    decision = decide(REAL, model, row["kuai_user_ref"], hist, row["seed"], row["mode"])
+                    decision = decide(
+                        REAL,
+                        model,
+                        row["kuai_user_ref"],
+                        hist,
+                        row["seed"],
+                        row["mode"],
+                        judge_run=row["config"].get("judge"),
+                    )
                     if decision is None:
                         break
                     decisions[model] = decision

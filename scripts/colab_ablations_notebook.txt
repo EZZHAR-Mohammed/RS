@@ -1,0 +1,152 @@
+markdown
+# RecLab AI · Ablations E8, E3 et E6 sur KuaiRec Big
+
+**Exécuter toutes les cellules lance par défaut les neuf entraînements sur GPU.** Pour contrôler les entrées sans entraîner, choisir d’abord **Vérifier**. Pour limiter la session à une expérience, mettre `LIMITE = 1`. Le temps cumulé estimé est d’environ 12 h 42 sur T4, hors préparation et interruptions. C’est une extrapolation à partir des six entraînements précédents.
+
+1. Utiliser un Drive privé autorisé. Réutiliser `Mon Drive/RecLab/RecLab-Big.zip` du projet. Si le fichier est ailleurs, modifier `BIG_ZIP` ci-dessous. L’archive attendue fait environ 454 Mo. Le ZIP des poids précédents est inutile.
+2. Dans Colab, sélectionner **Exécution → Modifier le type d’exécution → GPU**. Préférer une T4 comme pour les entraînements de référence. Ne lancer qu’une session à la fois dans ce dossier Drive.
+3. Exécuter les cellules dans l’ordre et autoriser le montage de Drive. Le moteur est intégré. Les résultats vont dans `Mon Drive/RecLab/ablations-v1/`. Le dossier des six modèles précédents reste intact.
+4. Après une coupure, rouvrir ce même notebook et relancer les cellules avec les mêmes paramètres. Les résultats complets sont vérifiés et ignorés. Un calcul interrompu reprend au dernier checkpoint compatible.
+
+| Variante | Fonction du contrôle | Graines |
+|---|---|---|
+| E8 | Conserver l’exposition dans Q, retirer la pénalité F de la récompense | 42, 73, 101 |
+| E3 | Ajouter le bonus de diversité à CQL, sans exposition directe ni pénalité F | 42, 73, 101 |
+| E6 | Garder la pénalité F et les temps appris, retirer le partage parent–enfant et sa régularisation | 42, 73, 101 |
+
+**Protocole.** Big train et validation uniquement. Le meilleur état de chaque phase est choisi par la perte de validation. Le notebook ne lit aucune interaction de test, n’ouvre pas Small et ne modifie pas le protocole de replay.
+%%
+code
+# @title 1 · Paramètres de la session
+import os
+import subprocess
+import sys
+from importlib import metadata
+
+os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
+import torch
+
+ACTION = "Entraîner" # @param ["Entraîner", "Vérifier", "Exporter"]
+MODELES = "E8,E3,E6" # @param {type:"string"}
+GRAINES = "42,73,101" # @param {type:"string"}
+LIMITE = 0 # @param {type:"integer"}
+BIG_ZIP = "/content/drive/MyDrive/RecLab/RecLab-Big.zip" # @param {type:"string"}
+TELECHARGER = False # @param {type:"boolean"}
+
+# LIMITE = 0 traite toutes les expériences restantes. Une reprise compte pour une expérience.
+# Exporter permet de récupérer les résultats déjà terminés sans GPU et sans réextraire Big.
+if ACTION not in ("Entraîner", "Vérifier", "Exporter"):
+    raise ValueError("Action inconnue.")
+if ACTION == "Entraîner" and not torch.cuda.is_available():
+    raise RuntimeError("Active un GPU puis redémarre la session Colab. Pour vérifier seulement, choisis Vérifier.")
+packages = {"PyYAML":"6.0.5","psutil":"7.2.2","duckdb":"1.5.6"}
+needed = []
+for package, version in packages.items():
+    try:
+        installed = metadata.version(package)
+    except metadata.PackageNotFoundError:
+        installed = None
+    if installed is None or (package == "duckdb" and installed != version):
+        needed.append(f"{package}=={version}")
+if needed:
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", *needed], check=True)
+print("Action", ACTION, "· Python", sys.version.split()[0], "· PyTorch", torch.__version__)
+print("GPU", torch.cuda.get_device_name(0) if torch.cuda.is_available() else "indisponible")
+%%
+markdown
+## Code et provenance
+
+Les deux cellules techniques suivantes sont intégrées au notebook. La première contient la gestion des fichiers, de la reprise et de l’export. La seconde décompresse les 14 sources du moteur CUDA des six modèles, les trois configurations et les empreintes de référence. Aucune donnée d’interaction ni aucun poids n’est intégré. Les fonctions de téléchargement et de préparation présentes dans les sources historiques ne sont jamais appelées.
+%%
+code
+# @title 2 · Fonctions de vérification et d’exécution { display-mode: "form" }
+{{RUNTIME_SOURCE}}
+%%
+code
+# @title 3 · Moteur CUDA de référence et plan de calcul { display-mode: "form" }
+import base64
+import io
+
+packed = base64.b64decode("""
+{{ENGINE_PAYLOAD}}
+""")
+if hashlib.sha256(packed).hexdigest() != "{{ENGINE_DIGEST}}":
+    raise ValueError("Archive du moteur altérée. Rouvre le notebook d’origine.")
+work = Path(tempfile.mkdtemp(prefix="reclab-ablations-"))
+with zipfile.ZipFile(io.BytesIO(packed)) as bundle:
+    for element in bundle.namelist():
+        dest = (work / element).resolve()
+        if not dest.is_relative_to(work.resolve()):
+            raise ValueError("Chemin de moteur invalide.")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with dest.open("xb") as out:
+            out.write(bundle.read(element))
+ref = read_json(work / "reference.json")
+check_engine(work, ref)
+jobs = select_jobs(MODELES, GRAINES, LIMITE)
+print("Moteur vérifié", ref["code_hash"])
+print("Budget", ref["config"]["epochs"], "époques par phase · lots de", ref["config"]["batch"])
+print("Expériences sélectionnées", len(jobs))
+for model, seed in jobs:
+    print(" •", run_id(model,seed))
+if ACTION == "Entraîner" and (str(torch.__version__) != ref["runtime"]["torch"] or torch.version.cuda != ref["runtime"]["cuda"]):
+    print("Environnement différent des six références", ref["runtime"])
+    print("Les versions réelles seront consignées. Une reprise nécessite les versions du calcul interrompu.")
+# Pour lire le moteur avant d’autoriser Drive, décommenter la ligne suivante.
+# print((work / "ai_engine/rec_lab/training/engine.py").read_text())
+%%
+markdown
+## Données et sauvegardes
+
+Le notebook contrôle les 32 partitions train et les 32 partitions validation, le catalogue, les représentations des vidéos et les deux manifestes. Deux formats de métadonnées du projet sont reconnus par empreinte. Si nécessaire, la copie temporaire reprend la version Colab d’origine pour l’empreinte de provenance et le champ des titres. Les partitions restent identiques octet par octet. Le ZIP sur Drive reste inchangé.
+
+Les effectifs attendus sont **9 248 492 interactions train** pour 7 176 profils et **1 156 061 interactions de validation** pour 6 884 profils. Une archive différente interrompt le calcul.
+%%
+code
+# @title 4 · Monter Drive et vérifier les entrées
+from google.colab import drive
+
+drive.mount("/content/drive")
+storage = Path("/content/drive/MyDrive/RecLab/ablations-v1")
+checked = None
+if ACTION != "Exporter":
+    # Réexécuter la cellule 3 avant une deuxième préparation dans la même session.
+    original_metadata = prepare_big(Path(BIG_ZIP), work, ref)
+    print("68 fichiers vérifiés · aucune transition de test.")
+    for model, seed in jobs:
+        print(run_id(model, seed), "·", inspect_run(storage, ref, model, seed, for_resume=ACTION == "Entraîner"))
+    checked = (work, storage, ACTION, MODELES, GRAINES, LIMITE, BIG_ZIP, tuple(jobs))
+print("Dossier de résultats", storage)
+%%
+markdown
+## Entraînement et reprise
+
+L’ordre par défaut est E8, E3 puis E6. Les phases sont l’encodeur, le juge, AHSA pour E8 et E6, puis CQL. Le moteur écrit la progression tous les 100 lots et un checkpoint au premier lot, tous les 500 lots et en fin d’époque. Les sorties comprennent les poids de chaque phase, le meilleur modèle, l’état de reprise, les journaux et le manifeste.
+
+**En cas d’arrêt**, attendre la fin du processus avant de relancer. Le travail depuis le dernier checkpoint peut être perdu. Conserver le dossier entier sur Drive. Un changement de version de PyTorch ou de CUDA peut empêcher une reprise. Si un dossier est incomplet ou incompatible, le conserver séparément pour diagnostic. Ne jamais coller les poids E2/E7 dans les dossiers des ablations.
+%%
+code
+# @title 5 · Traiter les expériences restantes
+if ACTION == "Entraîner":
+    if checked != (work, storage, ACTION, MODELES, GRAINES, LIMITE, BIG_ZIP, tuple(jobs)):
+        raise RuntimeError("Les paramètres ont changé. Reprendre aux cellules 3 et 4.")
+    launch(work, storage, ref, jobs, LIMITE)
+else:
+    print("Aucun entraînement demandé.")
+%%
+markdown
+## Export et retour sur le PC
+
+L’archive contient toutes les ablations terminées et vérifiées, même si la session n’en a lancé qu’une. Un export partiel indique le nombre d’expériences terminées. Les checkpoints en cours restent dans `runs/` et les archives dans `exports/`. Le fichier `index.json` liste les expériences et les empreintes.
+
+Lorsque le bilan affiche **9/9**, récupérer `RecLab-Ablations-09-sur-09-….zip`, le déposer à la racine du projet RS et conserver l’empreinte affichée. Une revue de cette nouvelle archive sera nécessaire avant l’import et la validation comparative. Les pertes d’entraînement ne constituent pas les résultats de classement, de diversité ou de rétention.
+%%
+code
+# @title 6 · Vérifier et récupérer les résultats
+if ACTION in ("Entraîner", "Exporter"):
+    archive = export_runs(storage, ref)
+    if archive is not None and TELECHARGER:
+        from google.colab import files
+        files.download(str(archive))
+else:
+    print("Vérification seule terminée. Pour entraîner, choisir Entraîner et réexécuter depuis la cellule 1.")

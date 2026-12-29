@@ -1,6 +1,9 @@
 # Use the same line endings across checkouts, including Windows.
 * text=auto eol=lf
 *.pdf binary
+*.png binary
+# Preserve the byte-level digest of the verified final aggregate.
+docs/paper/small_summary.json -text whitespace=cr-at-eol
 # The saved training signature hashes the exact original bytes of these CRLF sources.
 ai_engine/rec_lab/data/batches.py -text
 ai_engine/rec_lab/data/prepare.py -text

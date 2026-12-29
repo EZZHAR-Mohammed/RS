@@ -99,7 +99,8 @@ def state(history: list[dict]) -> dict:
 
 @torch.inference_mode()
 def decide(
-    real: bool, run_id: str, user_id: int, history: list[dict], seed: int, mode: str
+    real: bool, run_id: str, user_id: int, history: list[dict], seed: int, mode: str,
+    *, judge_run: str | None = None,
 ) -> dict | None:
     if len(history) >= 20:
         return None
@@ -164,7 +165,7 @@ def decide(
         raw, norm = observed(real, user_id)[i - 1]
         source = "observed"
     else:
-        judge_key = os.getenv(
+        judge_key = judge_run or os.getenv(
             "JUDGE_RUN_REAL" if real else "JUDGE_RUN", "pilot-E2-42" if real else "demo-cql"
         )
         judge = engine(real, judge_key)[0].judge

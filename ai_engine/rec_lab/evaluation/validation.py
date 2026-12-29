@@ -23,7 +23,7 @@ KS = (5, 10, 20)
 
 @torch.inference_mode()
 def predictions(
-    real: bool, rid: str, ds: Transitions, width: int, *, generators=None, panels=None
+    real: bool, rid: str, ds: Transitions, width: int, *, generators=None, panels=None, paired_e2=None
 ) -> tuple[dict, str]:
     """Same held-out actions, negatives and independently seeded tie breaks for every policy."""
     cat = catalogue(real)
@@ -65,11 +65,19 @@ def predictions(
                 cold=cat.pop[s["action"]] == 0,
                 depth=(cat.nodes[s["action"]] > 0).any(-1).sum(-1),
             )
-        if not torch.isfinite(scores).all():
-            raise ValueError("Score non fini sur la validation")
         priority = torch.rand(ids.shape, generator=ties)
-        better = (scores > scores[:, :1]) | ((scores == scores[:, :1]) & (priority > priority[:, :1]))
-        batch["rank"] = better.sum(-1) + 1
+
+        def rank(values):
+            if not torch.isfinite(values).all():
+                raise ValueError("Score non fini sur la validation")
+            better = (values > values[:, :1]) | ((values == values[:, :1]) & (priority > priority[:, :1]))
+            return better.sum(-1) + 1
+
+        batch["rank"] = rank(scores)
+        if paired_e2 is not None:
+            batch["E2"] = rank(paired_e2.critic(z, e, torch.zeros_like(pre)))
+            batch["Greedy"] = rank(base)
+            batch["Popularity"] = rank(cat.pop[ids])
         for key, tensor in batch.items():
             log[key].append(tensor.numpy())
     return {k: np.concatenate(v) for k, v in log.items()}, panels.hexdigest()
@@ -209,6 +217,60 @@ def validation_split(real: bool, manifests: list[dict]) -> Split:
     return val
 
 
+def shared_encoder(real: bool, group: dict):
+    """Share only identical fitted encoders and judges. Q remains policy specific."""
+    if set(group) != {"E2", "E7", "Greedy", "Popularity"}:
+        return None
+    e2, e7 = (engine(real, group[k])[0] for k in ("E2", "E7"))
+    for component in ("encoder", "judge"):
+        a, b = (net[component].state_dict() for net in (e2, e7))
+        if a.keys() != b.keys() or any(not torch.equal(a[k], b[k]) for k in a):
+            return None
+    return e2
+
+
+def assess_group(real, group, val, width, seed, stream, path):
+    e2 = shared_encoder(real, group)
+    if e2 is None:
+        for model, rid in group.items():
+            yield model, assess(real, rid, val, width, seed, stream)
+        return
+    sample, panels = hashlib.sha256(), hashlib.sha256()
+    generators = panel_generators()
+    users = {k: {} for k in group}
+    parts = {k: [] for k in group}
+    for i, ds in enumerate(partitioned(val), 1):
+        if (path / "cancel.flag").exists():
+            raise SystemExit(2)
+        sample.update(ds.x.numpy().tobytes())
+        data, _ = predictions(
+            real, group["E7"], ds, width, generators=generators, panels=panels, paired_e2=e2
+        )
+        for model, rid in group.items():
+            batch = dict(data)
+            if model != "E7":
+                batch.update(rank=data[model], pred=data["base"])
+            if model == "Popularity":
+                del batch["pred"]
+            current = by_user(batch)
+            if users[model].keys() & current.keys():
+                raise ValueError("Historique utilisateur fragmenté")
+            users[model].update(current)
+            parts[model].append(diagnostics(batch))
+            keys = [k for k in ("user", "index", "item", "truth", "rank", "pred") if k in batch]
+            for row in zip(*(batch[k].tolist() for k in keys), strict=True):
+                stream.write(
+                    json.dumps(dict(zip(keys, row), seed=seed, run_id=rid), allow_nan=False) + "\n"
+                )
+        save(path / "progress.json", dict(seed=seed, part=i, total=len(val.files)))
+        print(seed, i, "/", len(val.files), flush=True)
+    for model in group:
+        summary = combine(parts[model])
+        if summary["n"] != val.n or len(users[model]) != val.users:
+            raise ValueError("Effectifs de validation incompatibles")
+        yield model, (users[model], summary, panels.hexdigest(), sample.hexdigest())
+
+
 def historical(real: bool, rid: str, split: str) -> dict:
     if split != "val":
         raise ValueError("Seule la validation Big est ouverte à ce diagnostic")
@@ -293,6 +355,8 @@ def validate(real: bool, runs: list[str], output: str) -> None:
     evaluation = config("evaluation")
     width = min(evaluation["catalogue"], len(catalogue(real).available))
     ds = validation_split(real, manifests)
+    if real and first["config"].get("stream"):
+        torch.set_num_threads(2)
     protocol = dict(
         split="val",
         simulator="next_item",
@@ -303,6 +367,7 @@ def validate(real: bool, runs: list[str], output: str) -> None:
         evaluator=digest(Path(__file__)),
         metrics=digest(Path(__file__).with_name("metrics.py")),
         candidates=width,
+        torch_threads=torch.get_num_threads(),
         panel_seed=PANEL_SEED,
         tie_seed=PANEL_SEED + 1,
         bootstrap=evaluation["bootstrap"],
@@ -317,8 +382,8 @@ def validate(real: bool, runs: list[str], output: str) -> None:
     with (path / "traces.jsonl").open("x", encoding="utf8") as stream:
         for seed, group in groups.items():
             per_user[seed], details[seed] = {}, {}
-            for model, rid in group.items():
-                users, summary, panel, sample = assess(real, rid, ds, width, seed, stream)
+            for model, result in assess_group(real, group, ds, width, seed, stream, path):
+                users, summary, panel, sample = result
                 if protocol.setdefault("panel_sha256", panel) != panel:
                     raise ValueError("Les candidats ne sont pas identiques")
                 if protocol.setdefault("sample_sha256", sample) != sample:

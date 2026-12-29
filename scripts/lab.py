@@ -88,8 +88,11 @@ def experiment(real: bool) -> None:
         verified(artifacts, json.loads(source.read_text(encoding="utf8")))
 
 
-def serve(real: bool, check: bool = False, e2e: bool = False) -> None:
+def serve(real: bool, check: bool = False, e2e: bool = False, final: bool = False) -> None:
     api_port, web_port = (8002, 5174) if real else (8000, 5173)
+    if final:
+        api_port, web_port = 8003, 5175
+        os.environ.update(RECLAB_FINAL_REPORT="small-v04", REPLAY_UNLOCKED="0")
     if check:
         # Use separate transient ports to leave any running demo untouched.
         with socket.socket() as first, socket.socket() as second:
@@ -199,8 +202,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["setup", "pilot", "serve", "check"])
     parser.add_argument("--real", action="store_true", help="Serve the local KuaiRec pilot")
+    parser.add_argument("--final", action="store_true", help="Serve the audited final summary on 5175")
     parser.add_argument("--e2e", action="store_true", help="Run Playwright on temporary check ports")
     args = parser.parse_args()
+    if args.final and (not args.real or args.action != "serve"):
+        parser.error("--final requires serve --real")
     if args.e2e and args.action != "check":
         parser.error("--e2e requires check")
     if args.real and args.action not in ("serve", "check"):
@@ -215,7 +221,7 @@ def main() -> None:
     if not (os.getenv("DATABASE_URL") or os.getenv("RECLAB_DB_PASSWORD_FILE")):
         run("scripts/pg.py", "start")
     if args.action in ("serve", "check"):
-        serve(real, args.action == "check", args.e2e)
+        serve(real, args.action == "check", args.e2e, args.final)
     else:
         run("-m", "alembic", "-c", "backend/alembic.ini", "upgrade", "head")
         experiment(real)

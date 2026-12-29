@@ -20,6 +20,7 @@ if not URL and os.getenv("RECLAB_DB_PASSWORD_FILE"):
 REAL = os.getenv("FIXTURE_MODE", "true").lower() in ("0", "false", "no")
 MODE = "real" if REAL else "fixture"
 REPLAY = not REAL or os.getenv("REPLAY_UNLOCKED") == "1"
+FINAL_REPORT = REAL and os.getenv("RECLAB_FINAL_REPORT") == "small-v04"
 MEDIA = (ROOT / os.getenv("MEDIA_ROOT", "media")).resolve()
 ART = (ROOT / os.getenv("ARTIFACT_ROOT", "artifacts")).resolve()
 DATA = ROOT / os.getenv("DATA_ROOT", "data") / "processed" / MODE

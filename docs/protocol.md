@@ -1,4 +1,29 @@
 # Protocole de travail
+
+**29 décembre 2026 · Small ouvert puis évalué avec accord explicite.** Le [rapport définitif du test](resultats_small.md) applique la règle de décision du [protocole v0.4](evaluation_protocol.md) conservé octet pour octet après le [gel](gel_replay.md). Les retours ont été consultés. Les 16 548 sessions donnent un compromis E7 contre E2. Les mentions antérieures de fermeture relèvent de l’historique. Aucun réglage sur ce test ni nouvelle utilisation comme test inédit.
+
+**29 décembre 2026 · revue scientifique.** L’[audit](audit_scientifique.md) distingue l’historique de 100 positions utilisé pour les strates de délai de `full-main` et les 20 positions utilisées pour l’exposition AHSA et les diagnostics V2. Pour le replay statique, lorsque l’horizon épuise le catalogue, le ratio moyen et l’ILD dépendent uniquement des vidéos disponibles. Le [test synthétique](../ai_engine/tests/test_replay_summary.py) illustre cette limite. Le protocole d’évaluation reste en attente de décision commune.
+
+**29 décembre 2026 · contrôles de personnalisation et de répétition.** Le [protocole exploratoire](tau_separation.md) décompose la variance par catégorie puis par profil, en réservant les moyennes de validation à la description. Les interventions de centrage utilisent le train uniquement. La réplication du coefficient d’exposition 0,5 dans Q conserve E7 historique et exclut les 384 profils du pilote précédent. Ces contrôles de validation ne sont pas des politiques nouvellement entraînées.
+
+**29 décembre 2026 · réception des trois têtes AHSA.** Lire les [résultats V2](tau_v2_results.md). Comparaison des époques retenues par la perte prévue, métrique principale MSE par événement, bootstrap apparié par profil. Les retraits séparés du décalage et de l’interaction dans V2 sont des diagnostics après sélection. Les quinze politiques, le protocole de replay et les tests finaux restent inchangés.
+
+**29 décembre 2026 · pilote τ V2.** Le [protocole de comparaison](colab_tau_v2.md) précise la formule, la variante et ses deux témoins, le critère principal par événement et les intervalles appariés par profil. Seules les têtes AHSA sont concernées. Les choix issus de Big restent exploratoires et séparés du replay.
+
+**29 décembre 2026 · sensibilité de τ.** [Comparaison à poids fixes](tau_sensitivity.md) sur les 1 156 061 événements de validation Big. Moyenne du profil calculée sur un échantillon de 98 304 événements train. Intervalles par bootstrap de profils, graine 2026, 1 000 répétitions, par événement et par profil. Les comparaisons de τ en inférence restent exploratoires et distinctes des ablations entraînées. Aucun changement de Q ou du protocole final.
+
+**29 décembre 2026 · retour de τ v1.** Le [bilan](tau_validation.md) compare les deux époques AHSA à E7-42 sur validation Big. L’époque 2 reste sélectionnée par la perte prévue. La décomposition des termes, les temps fixes et le bootstrap apparié sont des analyses exploratoires après sélection. Aucune politique, aucun seuil de décision et aucun protocole final ne changent.
+
+**29 décembre 2026 · notebook du contrôle de τ.** Le [guide](colab_tau.md) fixe le périmètre AHSA sur Big, graine 42 et le format des mesures. Cette expérience reste séparée des politiques de replay.
+
+**29 décembre 2026 · pilote.** Lire le [contrôle de τ](tau_pilot.md) pour le budget, la sélection et les limites des deux bras courts et des diagnostics d’inférence. Les résultats restent isolés du replay et du Live.
+
+**29 décembre 2026 · complément.** Le [diagnostic de l’exposition](exposure_diagnostic.md) porte sur le train, la validation et des simulations avec historique. Les résultats sont exploratoires et distincts des métriques du replay.
+
+**29 décembre 2026** · Les [ablations sur Big](ablations_big.md) complètent les six modèles par neuf entraînements des variantes E3, E6 et E8. La comparaison conserve les profils, les partitions et les graines. La campagne CPU reste en pause. Les tests finaux et le replay Small restent fermés.
+
+**28 décembre 2026** · Les trois paires Colab E2/E7 sont disponibles. La revue commune du [classement sur Big](big_validation.md) et des [simulations et diagnostics](contextual_validation.md) précède toute décision de gel ou d’ouverture de Small. Les essais techniques de graine 2026 restent séparés.
+
 RQ1–RQ5 de la spécification v1.0. Train global temporel 80 %, validation 10 %, test réservé 10 %, ex æquo groupés. Sélection sur validation Big uniquement. Horizon 20, sans remplacement en replay, feedback Small après choix. Distinguer résultats observés, prédits et techniques. Les [règles du replay](evaluation_protocol.md) sont documentées. Le gel final reste à effectuer après revue de la campagne complète.
 
 Le propriétaire a retenu les 1 379 profils possédant au moins 20 vidéos admissibles après la fin de la validation Big. Conserver toutes leurs vidéos admissibles jusqu’à 128, soit de 20 à 106 par profil ici. Le [contrat de simulation](API.md#contrat-du-replay) protège l’accès aux profils gelés et limite les politiques aux paires de modèles vérifiées et à leurs références. Le pilote, les événements Live et les essais techniques Colab restent séparés.
@@ -35,4 +60,4 @@ Ratio normalisé par division par le 95e centile du train, puis bornage dans [0,
 
 La taxonomie retient les chemins maximaux cohérents de un à trois niveaux. 251 annotations de niveaux non pris en charge et deux chemins invalides ont été écartés. L’audit compte deux probabilités invalides, 46 vidéos sans chemin et 2 223 multi-étiquettes. Les nœuds distincts connus reçoivent des poids égaux par niveau. Le vocabulaire vient du train. Une catégorie inconnue ne crée pas de similarité. Les titres et catégories statiques sont traités rétrospectivement, leur disponibilité au moment exact de chaque exposition reste incertaine.
 
-Le [protocole de replay](evaluation_protocol.md) conserve toutes les paires observables après la validation Big pour les 1 379 profils ayant au moins 20 vidéos admissibles. Plafond de 128 et horizon fixe de 20. `python -m ai_engine.rec_lab.cli panel --real` vérifie ce support sans sélectionner les retours Small. L’accès aux labels de replay est fermé avant le gel. Voir aussi [les mesures du pilote](pilot.md).
+Le [masque vérifié](gel_replay.md) conserve 52 533 paires observables après la validation Big pour les 1 379 profils ayant au moins 20 vidéos admissibles. Plafond de 128 et horizon fixe de 20. Voir aussi [les mesures du pilote](pilot.md).

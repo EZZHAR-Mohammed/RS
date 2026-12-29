@@ -55,7 +55,7 @@ input::placeholder {color:#8795b3}
 .stack {display:grid;align-content:start;gap:16px;min-width:0}
 .mono,code,pre {font-family:"Cascadia Code",Consolas,monospace; font-size:12px}
 pre { padding:12px; border-radius:9px; background:var(--base);white-space:pre-wrap;overflow:auto;max-height:400px }
-details { border-top:1px solid var(--line); margin-top:16px }
+details { min-width:0; border-top:1px solid var(--line); margin-top:16px }
 summary {padding:13px 0;color:#d2dced;cursor:pointer;font-weight:560}
 dl {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
 dt {color:var(--muted)}
@@ -119,6 +119,9 @@ main {max-width:1510px;margin:0 auto;display:grid;grid-template-columns:minmax(0
 .empty,.problem {align-items:center;justify-content:center;display:flex;text-align:center;gap:12px;color:var(--muted);padding:30px 12px;font-size:13px}
 .problem {color:var(--red);background:#382331;border:1px solid #623746;border-radius:12px;padding:13px;flex-wrap:wrap}
 .scroll {overflow:auto;max-width:100%;max-height:500px}
+.scores :is(td,th) {overflow-wrap:normal;word-break:normal;font-variant-numeric:tabular-nums}
+.scores :is(td,th):first-child {min-width:112px}
+.scores td:not(:first-child) {white-space:nowrap}
 table {border-collapse:collapse;width:100%;font-size:13px;text-align:left}
 td,th {padding:12px 9px;border-bottom:1px solid var(--line);min-width:80px}
 th {color:#b8c6df;font-size:12px;position:sticky;top:0;background:var(--tone);font-weight:600;z-index:1}
